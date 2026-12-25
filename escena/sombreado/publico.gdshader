@@ -2,8 +2,8 @@ shader_type spatial;
 render_mode unshaded, cull_disabled;
 // Hinchas: plancha de 8 x 2 figuras y, abajo, la máscara de la remera. COLOR.rgb: remera. COLOR.a: azar.
 uniform sampler2D plancha : source_color, filter_linear_mipmap, repeat_disable;
-uniform float euforia; uniform float aliento; uniform vec3 luz : source_color = vec3(1.0);
-varying vec3 tono; varying vec2 celda; varying float tinte;
+uniform float fotos; uniform float euforia; uniform float aliento; uniform vec3 luz : source_color = vec3(1.0);
+varying vec3 tono; varying vec2 celda; varying float tinte; varying float destello;
 void vertex() {
 	float azar = COLOR.a;
 	float quien = floor(fract(azar * 13.7) * 8.0);
@@ -17,6 +17,7 @@ void vertex() {
 	celda = vec2(quien, arriba);
 	tono = COLOR.rgb;
 	tinte = 0.82 + 0.3 * fract(azar * 9.1);
+	destello = fotos * step(0.9965 - 0.012 * euforia, fract(sin(azar * 917.0 + floor(TIME * 9.0 + azar * 9.0) * 3.17) * 43758.5));
 	if (fract(azar * 17.0) > 0.5) UV.x = 1.0 - UV.x;
 }
 void fragment() {
@@ -24,6 +25,7 @@ void fragment() {
 	vec2 q = (celda + u) / vec2(8.0, 4.0);
 	vec4 c = texture(plancha, q);
 	float m = texture(plancha, q + vec2(0.0, 0.5)).r;
-	if (c.a < 0.45) discard;
-	ALBEDO = mix(c.rgb, c.rgb * tono * 1.05, m) * tinte * luz;
+	float luzca = destello * smoothstep(0.11, 0.0, length((UV - vec2(0.5, 0.3)) * vec2(1.0, 1.5)));
+	if (c.a < 0.45 && luzca < 0.1) discard;
+	ALBEDO = mix(c.rgb, c.rgb * tono * 1.05, m) * tinte * luz * mix(0.72, 1.06, smoothstep(0.95, 0.3, UV.y)) + vec3(2.4, 2.5, 2.7) * luzca;
 }

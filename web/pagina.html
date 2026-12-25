@@ -14,6 +14,8 @@ html,body{margin:0;height:100%;background:#10278a;color:#fff;overflow:hidden;tou
 #barra{width:min(300px,70vw);height:12px;border-radius:6px;background:#0c1a5c;overflow:hidden}
 #barra i{display:block;height:100%;width:0;background:#d8f34e}
 #dice{margin:0;max-width:34em}
+.campo{position:fixed;box-sizing:border-box;margin:0;padding:0 14px;border:3px solid #1f47e6;border-radius:9px;background:#fff;color:#101a3c;font:500 17px system-ui,sans-serif;opacity:0;touch-action:manipulation;-webkit-user-select:text;user-select:text;-webkit-appearance:none;appearance:none}
+.campo:focus{opacity:1;outline:none}.campo[hidden]{display:none}
 #cuadro{position:fixed;inset:0;background:#0c1a5ccc;display:grid;place-content:center;padding:20px}
 #cuadro[hidden]{display:none}
 #cuadro form{background:#f4f1ea;color:#101a3c;border-radius:20px;padding:20px;width:min(460px,calc(100vw - 40px));box-sizing:border-box;display:grid;gap:12px}
@@ -57,6 +59,51 @@ window.zurdazoCuadro = (m, texto, cb) => {
 	$('codigo').value = texto; $('codigo').readOnly = copiar;
 	$('cuadro').hidden = false; $('codigo').focus(); if (copiar) $('codigo').select();
 };
+// Campos de texto: uno de verdad, transparente, arriba de cada uno de los que dibuja el juego (ui/campo.gd).
+const campos = new Map(), ancho = Object.getOwnPropertyDescriptor(window, 'innerWidth'), alto = Object.getOwnPropertyDescriptor(window, 'innerHeight');
+// Con el teclado abierto algunos navegadores achican la ventana: mientras se escribe, el juego sigue viendo el tamaño de antes.
+const congelar = si => {
+	if (si) { for (const k of ['innerWidth', 'innerHeight']) { const v = window[k]; Object.defineProperty(window, k, { configurable: true, get: () => v }); } }
+	else { Object.defineProperty(window, 'innerWidth', ancho); Object.defineProperty(window, 'innerHeight', alto); window.scrollTo(0, 0); }
+	despejar();
+};
+// Si el teclado tapa el campo y el navegador no lo corrió solo, subo la página lo justo.
+const poner = c => {
+	const r = $('canvas').getBoundingClientRect(), [x, y, w, h] = c.lugar;
+	Object.assign(c.style, { left: r.left + x * r.width + 'px', top: r.top + y * r.height + 'px', width: w * r.width + 'px', height: h * r.height + 'px' });
+};
+const despejar = () => {
+	const a = document.activeElement, v = window.visualViewport, escribe = a && a.className === 'campo';
+	$('canvas').style.transform = '';
+	if (!escribe) return;
+	poner(a);
+	const k = a.getBoundingClientRect().bottom + 14 - (v ? v.offsetTop + v.height : alto.get.call(window));
+	if (k > 0) { $('canvas').style.transform = `translateY(${-k}px)`; poner(a); }
+};
+(window.visualViewport || window).addEventListener('resize', despejar);
+window.zurdazoCampo = (datos, cb) => {
+	const [id, ve, x, y, w, h, largo, ayuda, texto] = JSON.parse(datos);
+	let c = campos.get(id);
+	if (ve === undefined) { if (c) { c.blur(); c.remove(); campos.delete(id); } return; }
+	if (!c) {
+		c = document.createElement('input');
+		Object.assign(c, { type: 'text', className: 'campo', autocomplete: 'off', autocapitalize: 'words', spellcheck: false, enterKeyHint: 'done' });
+		c.setAttribute('autocorrect', 'off');
+		c.oninput = () => cb(c.value);
+		c.onfocus = () => { congelar(false); congelar(true); };
+		c.onblur = () => { congelar(false); $('canvas').focus({ preventScroll: true }); };
+		for (const t of ['keydown', 'keyup', 'keypress', 'paste']) c.addEventListener(t, e => { if (e.key === 'Enter' || e.key === 'Escape') c.blur(); e.stopPropagation(); });
+		campos.set(id, c); document.body.append(c);
+	}
+	const activo = document.activeElement === c;
+	c.lugar = [x, y, w, h];
+	poner(c);
+	c.hidden = !ve && !activo;
+	c.maxLength = largo; c.placeholder = ayuda; c.setAttribute('aria-label', ayuda);
+	if (c.value !== texto && !activo) c.value = texto;
+};
+// Tocar en cualquier otro lado cierra el teclado.
+addEventListener('pointerdown', e => { const a = document.activeElement; if (a && a.className === 'campo' && e.target !== a) a.blur(); }, true);
 // Imágenes para los escudos: se achican acá y no salen del dispositivo.
 window.zurdazoImagenes = (varias, club, cb) => {
 	alCargar = cb;

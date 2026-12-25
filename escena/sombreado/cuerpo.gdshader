@@ -20,8 +20,10 @@ uniform bool con_nombre;
 uniform bool traje; // de calle: pantalón largo y manos sin guantes
 uniform sampler2D nombre : filter_linear_mipmap, repeat_disable;
 uniform sampler2D digitos : filter_linear_mipmap, repeat_disable;
+global uniform vec4 contraluz_g;
+#define contraluz contraluz_g.rgb
 varying float parte;
-#include "escudo.gdshaderinc"
+#include "res://escena/sombreado/escudo.gdshaderinc"
 
 float filo(float x) { return clamp(0.5 - x / max(fwidth(x), 1e-5), 0.0, 1.0); } // 1 donde x < 0
 float banda(float x, float m) { return filo(abs(x) - m); }
@@ -56,6 +58,13 @@ vec3 tela(vec2 q, float z, bool manga) {
 	return mix(c, c3, t);
 }
 
+// Pliegues de la tela, en metros de relieve: caen en diagonal desde la axila y se juntan en la cintura.
+float pliegue(vec3 q, float junta) {
+	float s = q.x > 0.0 ? 1.0 : -1.0;
+	float a = sin(q.y * 46.0 + s * q.x * 34.0 + 2.2 * sin(q.x * 13.0 + q.z * 9.0));
+	float b = sin(q.y * 21.0 - s * q.x * 27.0 + q.z * 24.0 + 1.7 * sin(q.y * 11.0));
+	return (a * a * a * 0.0040 + b * 0.0042) * junta;
+}
 void vertex() {
 	parte = UV2.y;
 	if (traje) {
@@ -139,7 +148,21 @@ void fragment() {
 		else if ((parte > 1.75 && parte < 3.5) || (parte < 0.75 && p.y < 0.9)) { c = pantalon; ROUGHNESS = 0.9; }
 	}
 	if (trama > 0.5) c *= 0.965 + 0.035 * sin(SCREEN_UV.x * 0.0 + p.x * 1400.0) * sin(p.y * 1400.0);
+	if (trama > 0.5) {
+		bool torso = parte > 0.75 && parte < 1.25;
+		float junta = torso ? 0.35 + 0.9 * smoothstep(0.55, 0.0, p.y) + 0.35 * smoothstep(0.06, 0.16, abs(p.x)) : 0.9;
+		vec3 q = parte > 1.75 ? vec3(p.x * 0.09, p.y * 0.4, 0.0) : (torso ? vec3(p.x, p.y * 0.625, p.z) : vec3(p.x * 0.075, p.y * 0.22, 0.0));
+		float h = pliegue(q, junta);
+		vec3 dx = dFdx(VERTEX), dy = dFdy(VERTEX), r1 = cross(dy, NORMAL), r2 = cross(NORMAL, dx);
+		float det = dot(dx, r1);
+		vec3 g = sign(det) * (clamp(dFdx(h), -0.006, 0.006) * r1 + clamp(dFdy(h), -0.006, 0.006) * r2);
+		float cerca = 1.0 - smoothstep(0.004, 0.012, length(dx)); // de lejos sería ruido
+		NORMAL = normalize(mix(NORMAL, normalize(abs(det) * NORMAL - g), cerca));
+		c *= 1.0 + h * 30.0 * cerca;
+	}
 	float borde = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
+	float cielo = clamp(dot(NORMAL, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz) * 0.6 + 0.4, 0.0, 1.0);
+	EMISSION = (c * 0.55 + 0.05) * contraluz * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.6) * cielo * smoothstep(0.2, 0.9, ao);
 	if (!FRONT_FACING) c *= 0.45; // el revés de la tela
 	ALBEDO = c * mix(vec3(0.34, 0.29, 0.33), vec3(1.0), smoothstep(0.05, 0.95, ao)) + borde * 0.04;
 }

@@ -196,17 +196,12 @@ func editar(id: int, volver: Callable) -> void:
 		Partida.guardar()
 		ir(club.bind(id, volver)), 0.64, x)
 	var e := Kit.escudo(x, 92)
-	var nombre := LineEdit.new()
-	nombre.text = x.nombre
-	nombre.max_length = 22
-	nombre.custom_minimum_size.y = 84
+	var nombre := Campo.new(x.nombre, 22, "Nombre del club")
 	nombre.text_changed.connect(func(t: String):
 		if t.strip_edges() != "":
 			x.nombre = t.strip_edges())
-	var sigla := LineEdit.new()
-	sigla.text = x.sigla
-	sigla.max_length = 3
-	sigla.custom_minimum_size = Vector2(120, 84)
+	var sigla := Campo.new(x.sigla, 3, "Sigla")
+	sigla.custom_minimum_size.x = 120
 	sigla.text_changed.connect(func(t: String):
 		if t.strip_edges() != "":
 			x.sigla = t.strip_edges().to_upper()

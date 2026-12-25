@@ -75,6 +75,7 @@ func _materiales(visita: Dictionary, lleno: float) -> void:
 		m.set_shader_parameter("c2", Color(club.c2))
 	for m in [gente, gradas]:
 		m.set_shader_parameter("plancha", plancha)
+		m.set_shader_parameter("fotos", 1.0 if noche else 0.0)
 	for m in [gente, gradas, telas]:
 		m.set_shader_parameter("luz", luz)
 	led.set_shader_parameter("brillo", 1.0 if noche else 0.8)
@@ -529,6 +530,25 @@ func _foco(tr: Transform3D, tam: Vector2) -> void:
 		var halo := QuadMesh.new()
 		halo.size = Vector2(28, 28)
 		_pone(halo, Cancha.resplandor(), tr * Transform3D(Basis(), Vector3(0, 0, 0.8)))
+		_haz(tr.origin)
+
+
+## La luz que se ve en el aire, de la torre a la cancha.
+func _haz(desde: Vector3) -> void:
+	if not completo:
+		return
+	var hasta := Vector3(desde.x * 0.12, 0, 52.5 + (desde.z - 52.5) * 0.62)
+	var c := CylinderMesh.new()
+	c.top_radius = 2.2
+	c.bottom_radius = 17.0
+	c.height = desde.distance_to(hasta)
+	c.radial_segments = 24
+	c.rings = 1
+	c.cap_top = false
+	c.cap_bottom = false
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://escena/sombreado/haz.gdshader")
+	_pone(c, m, Transform3D(Basis(Quaternion(Vector3.UP, (desde - hasta).normalized())), (desde + hasta) * 0.5))
 
 
 ## El costado chato con palcos vidriados.

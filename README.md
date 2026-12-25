@@ -31,6 +31,8 @@ Para ajustar la dificultad: `core/arquero.gd` (`nivel`), `core/partida.gd` (`dif
 ## Pruebas
 
 - Reglas: `godot --headless --script res://tests/correr.gd`
+- Gráficos: en automático arranca con todo y baja de a un escalón si no llega a 45 cuadros por segundo (`ESCALONES` en `main.gd`). `herramientas/costo.tscn` mide cuánto cuesta cada mejora.
+- Teclado en la web: los campos de texto (`ui/campo.gd`) llevan encima un campo real de la página, porque los teléfonos sólo abren el teclado si el dedo toca uno (`web/pagina.html`).
 - Niveles de El Camino: `godot --headless --script res://tests/camino.gd` busca en cada uno un intento que gane las tres estrellas (agregá `-- 2` para probar un solo capítulo, de 0 a 4).
 - Un bot que juega temporadas enteras tocando la interfaz: `godot --headless --fixed-fps 60 res://tests/bot.tscn -- temporadas=3` (agregá `sinmejoras` para jugar sin ayudas). **Borra la partida guardada en esa computadora.**
 

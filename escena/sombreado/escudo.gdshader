@@ -1,5 +1,5 @@
 shader_type canvas_item;
-#include "escudo.gdshaderinc"
+#include "res://escena/sombreado/escudo.gdshaderinc"
 
 void fragment() {
 	vec2 q = (UV - 0.5) * vec2(2.0, 2.24);

@@ -24,8 +24,10 @@ const GESTOS := {
 static var _materiales := {}
 static var _piel: Skin
 static var _codigo := {}
+static var _plano: PlaneMesh
 
 var cuerpo := Node3D.new()
+var huella := MeshInstance3D.new()
 var esqueleto := Skeleton3D.new()
 var _mat_cuerpo := ShaderMaterial.new()
 var _mat_cara := ShaderMaterial.new()
@@ -61,6 +63,12 @@ static func rostro(azar: RandomNumberGenerator) -> Dictionary:
 		barba = [0, 0, 0, 1, 1, 1, 2, 3, 4, 4][azar.randi() % 10], cara = ([0, 2, 4, 5, 7] if piel < 2 else ([1, 2, 7, 6] if piel < 3 else [3, 6, 1, 3]))[azar.randi() % 4],
 		ojos = OJOS[azar.randi() % (5 if piel < 2 else 3)], cejas = azar.randf_range(0.8, 1.3), alto = azar.randf_range(0.965, 1.04), ancho = azar.randf_range(0.96, 1.06),
 	}
+
+
+func _process(_dt: float) -> void:
+	var c := hueso("cadera")
+	huella.global_transform = Transform3D(Basis(), Vector3(c.x, 0.02, c.z))
+	huella.material_override.set_shader_parameter("alza", maxf(0.0, c.y - 1.05))
 
 
 static func _shader(nombre: String) -> Shader:
@@ -117,6 +125,17 @@ func _init(a: Dictionary) -> void:
 		_parte("pelo_vincha", _mata(Color(a.c2 if a.c2 != a.get("pelo", "") else a.c1), "vincha"))
 	if barba == 4:
 		_parte("pelo_barba", _mata(pelo, "barba"))
+	if not _plano:
+		_plano = PlaneMesh.new()
+		_plano.size = Vector2(4, 4)
+	var hm := ShaderMaterial.new()
+	hm.shader = preload("res://escena/sombreado/huella.gdshader")
+	hm.render_priority = -1
+	huella.mesh = _plano
+	huella.material_override = hm
+	huella.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	huella.top_level = true
+	add_child(huella)
 	cuerpo.scale = Vector3(a.get("ancho", 1.0), a.get("alto", 1.0), a.get("ancho", 1.0))
 
 

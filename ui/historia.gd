@@ -287,11 +287,7 @@ func firma() -> void:
 	viste.call()
 	var c: VBoxContainer = m.bandeja("¡Contratado!", Callable(), 0.45, club)
 	c.add_child(Kit.parrafo("%s te hace contrato. ¿Qué va en la camiseta?" % club.nombre, 28))
-	var nombre := LineEdit.new()
-	nombre.text = _borrador.nombre
-	nombre.max_length = 18
-	nombre.placeholder_text = "Tu nombre"
-	nombre.custom_minimum_size.y = 84
+	var nombre := Campo.new(_borrador.nombre, 18, "Tu nombre")
 	nombre.text_changed.connect(func(t: String):
 		var antes := Juego.apellido(_borrador.nombre)
 		_borrador.nombre = t

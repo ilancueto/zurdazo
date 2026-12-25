@@ -37,6 +37,8 @@ func _ready() -> void:
 	raiz.theme = Kit.tema()
 	raiz.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	capa.add_child(raiz)
+	# La vez pasada se quedó en un escalón: prueba uno mejor, por si aquel día el teléfono estaba exigido.
+	_escalon = clampi(int(Partida.d.ajustes.get("escalon", 0)) - 1, 0, ESCALONES.size() - 1)
 	calidad()
 	escenario()
 	partido.termino.connect(_resumen)
@@ -61,30 +63,45 @@ func _cambio_tamaño() -> void:
 			ir(actual)
 
 
-## En automático, si el equipo no llega a 40 cuadros por segundo baja de a poco la resolución de la escena.
-var _ahorro := 1.0
+## De mejor a más liviano: [líneas de la escena 3D, sombras, suavizado de bordes, resplandor].
+const ESCALONES := [[1500, true, true, true], [1300, true, true, false], [1080, true, true, false], [900, true, false, false], [900, false, false, false], [720, false, false, false], [560, false, false, false]]
+const LIVIANO := 4
+var _escalon := 0
 var _lento := 0.0
+var _fluidez := [] ## cuadros por segundo antes de cada bajada
+var _firme := false
 
 
+## En automático arranca con todo y, si no llega a 45 cuadros por segundo, baja de a un escalón.
 func _cuidar_fluidez(dt: float) -> void:
-	if Partida.d.ajustes.calidad >= 0 or _t < 6.0 or _ahorro <= 0.5:
+	if Partida.d.ajustes.calidad >= 0 or _t < 6.0 or _firme:
 		return
-	_lento = _lento + dt if Engine.get_frames_per_second() < 40.0 else 0.0
-	if _lento > 2.5:
-		_lento = 0.0
-		_ahorro *= 0.84
-		calidad()
+	var va := Engine.get_frames_per_second()
+	_lento = _lento + dt if va < 45.0 else 0.0
+	if _lento < 2.5:
+		return
+	_lento = 0.0
+	_fluidez.append(va)
+	if _fluidez.size() == 3 and va < _fluidez[0] * 1.12:
+		# Bajó dos veces y va igual: el límite lo pone el teléfono (por ejemplo, ahorro de batería). Que se vea bien.
+		_escalon -= 2
+		_firme = true
+	elif _escalon < ESCALONES.size() - 1:
+		_escalon += 1
+	Partida.d.ajustes.escalon = _escalon
+	calidad()
 
 
 func calidad() -> void:
 	var q: int = Partida.d.ajustes.calidad
-	if q < 0:
-		q = 0 if OS.has_feature("web_android") or OS.has_feature("web_ios") or OS.has_feature("mobile") else 1
-	juego.cancha.sombras = q == 1
-	juego.cancha.sol.shadow_enabled = q == 1
-	var alto := maxf(1.0, get_window().size.y)
-	get_viewport().scaling_3d_scale = clampf((1500.0 if q == 1 else 900.0) / alto * _ahorro, 0.35, 1.0)
-	get_viewport().msaa_3d = Viewport.MSAA_2X if q == 1 else Viewport.MSAA_DISABLED
+	var e: Array = ESCALONES[[LIVIANO, 0][q] if q >= 0 else _escalon]
+	juego.cancha.sombras = e[1]
+	juego.cancha.sol.shadow_enabled = e[1]
+	juego.cancha.brillo = e[3]
+	if juego.cancha.entorno.environment:
+		juego.cancha.entorno.environment.glow_enabled = e[3]
+	get_viewport().scaling_3d_scale = clampf(e[0] / maxf(1.0, get_window().size.y), 0.3, 1.0)
+	get_viewport().msaa_3d = Viewport.MSAA_2X if e[2] else Viewport.MSAA_DISABLED
 
 
 ## El club que viste la interfaz: el tuyo, o el del capítulo donde vas en El Camino.
@@ -470,12 +487,14 @@ var _filas: Array = [] ## los equipos saliendo a la cancha
 
 ## Vuelo sobre el estadio con el nombre y los dos equipos. Se saltea tocando.
 var _tras_presentar := Callable()
+var _humeo := false
 
 
 func _presentar(renglon: String, luego: Callable) -> void:
 	_tras_presentar = luego
 	var p := nueva(true)
 	_presenta = 0.0
+	_humeo = false
 	juego.cancha.desde_el_aire(true)
 	p.gui_input.connect(func(e: InputEvent):
 		if e is InputEventMouseButton and e.pressed:
@@ -530,6 +549,9 @@ func _ver_presentacion(dt: float) -> void:
 		cam.transform = Transform3D(Basis(), Vector3(sin(a) * 235, lerpf(150, 95, w), 52.5 + cos(a) * 250)).looking_at(Vector3(0, 6, 52.5))
 	else:
 		juego.cancha.desde_el_aire(false)
+		if not _humeo:
+			_humeo = true
+			juego.cancha.bengalas()
 		if _filas.size():
 			juego.caminata(_filas, (u - 0.42) * PRESENTA, dt)
 	if u >= 1.0:

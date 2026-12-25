@@ -17,6 +17,8 @@ var _aliento := 0.0
 var aliento := 0.0 ## 0..1: cuánto salta la hinchada mientras canta
 var _euforia := 0.0
 var sombras := true
+var brillo := true ## resplandor de las luces: pide una pasada más
+var _humo: Array[CPUParticles3D] = []
 
 
 func _init() -> void:
@@ -53,12 +55,13 @@ func armar(club: Dictionary, hora: int, visita := {}, lleno := 0.94) -> void:
 	_carteles(club.c1, club.c2)
 	_trapos(club.c1, club.c2, azar)
 	_cotillon(club.c1, club.c2)
+	_bengalas(club.c1, club.c2)
 
 
 ## Mañana, atardecer y noche: [cielo alto, cielo bajo, nube, sombra de nube, sol, energía, dirección, ambiente, energía, nubes, luz del público]
 const HORAS := [
 	["2c69b8", "a9cbe6", "ffffff", "a7b6c8", "fff1d6", 0.98, Vector3(-48, 35, 0), "9db8d6", 0.4, 0.5, "f4f0e6"],
-	["3b4f86", "f0a673", "ffc9a0", "8d6a86", "ffb877", 1.12, Vector3(-22, 58, 0), "a08fae", 0.46, 0.58, "e6b79a"],
+	["3b4f86", "f0a673", "ffc9a0", "8d6a86", "ffc692", 1.1, Vector3(-22, 58, 0), "a08fae", 0.46, 0.58, "e6b79a"],
 	["050816", "1a2748", "2a3658", "111a33", "eaf1ff", 0.85, Vector3(-62, -30, 0), "7a8bb8", 0.42, 0.42, "a3abc6"],
 ]
 var _luz_gente := Color.WHITE
@@ -100,6 +103,16 @@ func _luz(hora: int) -> void:
 	sol.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sol.directional_shadow_max_distance = 45.0
 	_noche = hora == 2
+	e.adjustment_enabled = true
+	e.adjustment_contrast = 1.06
+	e.adjustment_saturation = [1.1, 1.02, 1.14][hora]
+	e.glow_intensity = [0.35, 0.5, 0.8][hora]
+	e.glow_bloom = 0.0
+	e.glow_hdr_threshold = [1.0, 0.95, 0.85][hora]
+	e.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
+	e.glow_enabled = brillo
+	var contra: Color = [Color(0.5, 0.56, 0.62), Color(0.95, 0.66, 0.42), Color(0.72, 0.84, 1.05)][hora]
+	RenderingServer.global_shader_parameter_set("contraluz_g", Vector4(contra.r, contra.g, contra.b, 1.0 if _noche else 0.0))
 	_luz_gente = Color(h[10])
 	relleno.rotation_degrees.y = 160 if h[6].y > 0 else 200
 
@@ -111,13 +124,58 @@ func _pasto() -> void:
 	var m := ShaderMaterial.new()
 	m.shader = _segun_calidad(preload("res://escena/sombreado/pasto.gdshader"))
 	m.set_shader_parameter("mata", preload("res://arte/pasto.png"))
-	var tonos: Array = [["66793a", "586b32"], ["547a38", "446a2f"], ["41692f", "32562a"], ["3c6431", "2b4f28"]][nivel]
+	var tonos: Array = [["5f7d38", "4e6a30"], ["547a38", "446a2f"], ["41692f", "32562a"], ["3c6431", "2b4f28"]][nivel]
 	m.set_shader_parameter("claro", Color(tonos[0]))
 	m.set_shader_parameter("oscuro", Color(tonos[1]))
 	m.set_shader_parameter("gasto", [1.0, 0.55, 0.25, 0.0][nivel])
 	var plano := PlaneMesh.new()
 	plano.size = Vector2(96, 140)
 	_malla(plano, m, Vector3(0, 0, 52.5))
+	if sombras:
+		var b := ShaderMaterial.new()
+		b.shader = preload("res://escena/sombreado/matas.gdshader")
+		for k in ["mata", "claro", "oscuro", "gasto"]:
+			b.set_shader_parameter(k, m.get_shader_parameter(k))
+		b.set_shader_parameter("alto", [0.062, 0.056, 0.05, 0.046][nivel])
+		var n := MultiMeshInstance3D.new()
+		n.multimesh = _briznas()
+		n.material_override = b
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		n.custom_aabb = AABB(Vector3(-60, -1, -20), Vector3(120, 3, 145))
+		_armado.add_child(n)
+
+
+const LADO := 10.0
+static var _mm: MultiMesh
+
+
+## Un cuadrado de matas: el shader lo repite adonde mire la cámara.
+static func _briznas() -> MultiMesh:
+	if _mm:
+		return _mm
+	var azar := RandomNumberGenerator.new()
+	azar.seed = 7
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 7:
+		var p := Vector3(azar.randf_range(-0.07, 0.07), 0, azar.randf_range(-0.07, 0.07))
+		var g := azar.randf() * TAU
+		var de := Vector3(cos(g), 0, sin(g)) * 0.0065
+		var punta := Vector3(azar.randf_range(-0.022, 0.022), azar.randf_range(0.6, 1.1), azar.randf_range(-0.022, 0.022))
+		var dado := azar.randf()
+		for v: Array in [[p - de, 0.0], [p + de, 0.0], [p + punta, 1.0]]:
+			st.set_color(Color(v[1], dado, 0))
+			st.set_normal(Vector3.UP)
+			st.add_vertex(v[0])
+	_mm = MultiMesh.new()
+	_mm.transform_format = MultiMesh.TRANSFORM_3D
+	_mm.mesh = st.commit()
+	var n := 90
+	_mm.instance_count = n * n
+	for i in n * n:
+		var p := Vector3(i % n + azar.randf_range(-0.5, 0.5), 0, i / n + azar.randf_range(-0.5, 0.5)) * LADO / n
+		_mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, azar.randf() * TAU), p))
+	return _mm
 
 
 func _malla(malla: Mesh, mat: Material, pos: Vector3, rot := Vector3.ZERO, sombra := false) -> MeshInstance3D:
@@ -336,6 +394,63 @@ func _cotillon(c1: String, c2: String) -> void:
 	_armado.add_child(_papelitos)
 
 
+## Humo de colores atrás del arco: cuando salen los equipos y en los goles.
+func _bengalas(c1: String, c2: String) -> void:
+	_humo.clear()
+	if nivel == 0:
+		return
+	var viva := Color(c1) if Color(c1).s * Color(c1).v >= Color(c2).s * Color(c2).v else Color(c2)
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://escena/sombreado/humo.gdshader")
+	m.set_shader_parameter("nubes", preload("res://arte/nubes.png"))
+	m.set_shader_parameter("luz", 0.8 if _noche else 1.0)
+	for lado: float in [-1.0, 1.0]:
+		var h := CPUParticles3D.new()
+		h.emitting = false
+		h.one_shot = true
+		h.amount = 22 if sombras else 8
+		h.lifetime = 6.5
+		h.explosiveness = 0.25
+		h.position = Vector3(lado * 11.5, 2.6, -10.5)
+		h.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+		h.emission_sphere_radius = 1.6
+		h.direction = Vector3(-lado * 0.35, 1, 0.1)
+		h.spread = 24.0
+		h.initial_velocity_min = 1.4
+		h.initial_velocity_max = 3.0
+		h.gravity = Vector3(-lado * 0.12, 0.05, 0)
+		h.damping_min = 0.35
+		h.damping_max = 0.7
+		h.angle_min = 0.0
+		h.angle_max = 360.0
+		h.angular_velocity_min = -14.0
+		h.angular_velocity_max = 14.0
+		h.scale_amount_min = 7.0
+		h.scale_amount_max = 12.0
+		var crece := Curve.new()
+		crece.add_point(Vector2(0, 0.25))
+		crece.add_point(Vector2(0.4, 0.8))
+		crece.add_point(Vector2(1, 1.0))
+		h.scale_amount_curve = crece
+		var g := Gradient.new()
+		var tono := viva.lerp(Color.WHITE, 0.12)
+		g.colors = PackedColorArray([Color(tono, 0.0), Color(tono, 0.8), Color(tono, 0.42), Color(tono, 0.0)])
+		g.offsets = PackedFloat32Array([0.0, 0.1, 0.55, 1.0])
+		h.color_ramp = g
+		var q := QuadMesh.new()
+		h.mesh = q
+		h.material_override = m
+		h.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_armado.add_child(h)
+		_humo.append(h)
+
+
+func bengalas() -> void:
+	for h in _humo:
+		h.visible = true
+		h.restart()
+
+
 func _carteles(c1: String, c2: String) -> void:
 	var textos := ["PANADERÍA LA ESPIGA", "GOMERÍA EL TÍO", "RADIO DEL SUR", "FERRETERÍA TITO"] if nivel < 2 else ["CAFÉ MARISMA", "BANCO DEL LAGO", "ZAPAS KUMBRE", "AGUA NIEBLA"]
 	for i in 7:
@@ -358,12 +473,15 @@ func euforia(v: float) -> void:
 	if v > 1.0 and _papelitos:
 		_papelitos.visible = true
 		_papelitos.restart()
+		bengalas()
 
 
 ## En la repetición todavía no fue gol.
 func sin_papelitos() -> void:
 	if _papelitos:
 		_papelitos.visible = false
+	for h in _humo:
+		h.visible = false
 
 
 func _process(dt: float) -> void:

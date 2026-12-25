@@ -6,7 +6,7 @@ uniform sampler2D plancha : source_color, filter_linear_mipmap, repeat_disable;
 uniform vec3 c1 : source_color; uniform vec3 c2 : source_color;
 uniform vec3 v1 : source_color; uniform vec3 v2 : source_color; // la visita, en su sector
 uniform vec3 cemento : source_color; uniform vec3 luz : source_color = vec3(1.0);
-uniform float lleno = 0.9; uniform float euforia; uniform float aliento;
+uniform float fotos; uniform float lleno = 0.9; uniform float euforia; uniform float aliento;
 uniform float sombra = 0.0; // 1 con techo
 uniform float ancho_sueltas = 30.0; // atrás del arco la gente son figuras aparte: las primeras filas, que vienen en UV2.y
 uniform vec4 visita = vec4(0.0); // sector: z desde, z hasta, lado (signo de x), 1 si hay
@@ -51,5 +51,6 @@ void fragment() {
 	vec3 c = mix(piso, persona, cubre * (1.0 - lejos));
 	c = mix(c, mix(punto, medio, smoothstep(2.0, 6.0, px)), hay * lejos * 0.94);
 	c *= mix(1.0, 0.62, sombra * smoothstep(0.0, 14.0, UV2.x));
-	ALBEDO = c * luz;
+	float destello = fotos * hay * step(0.9975 - 0.008 * euforia, azar(celda + floor(TIME * 9.0 + a * 9.0) * 1.31));
+	ALBEDO = c * luz + vec3(2.2, 2.3, 2.6) * destello * mix(smoothstep(0.5, 0.0, length(u - vec2(0.5, 0.6))), 0.55, lejos);
 }

@@ -9,6 +9,7 @@ uniform float cejas = 1.0;
 uniform int barba; // 0 nada, 1 de dos días, 2 bigote, 3 candado, 4 tupida
 uniform float rapado = 1.0; // cuánto se ve el pelo sobre el cuero cabelludo
 uniform vec2 mirada;
+global uniform vec4 contraluz_g;
 uniform sampler2D pinta_a : filter_linear_mipmap, repeat_disable; // labios, cejas, párpados, puntitos
 uniform sampler2D pinta_b : filter_linear_mipmap, repeat_disable; // zona de barba, bigote, candado
 
@@ -65,5 +66,7 @@ void fragment() {
 		}
 		float borde = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
 		ALBEDO = c * mix(vec3(0.3, 0.2, 0.2), vec3(1.0), ao) + borde * 0.04;
+		float cielo = clamp(dot(NORMAL, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz) * 0.6 + 0.4, 0.0, 1.0);
+		EMISSION = (c * 0.5 + 0.04) * contraluz_g.rgb * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.6) * cielo * ao;
 	}
 }

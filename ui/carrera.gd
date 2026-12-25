@@ -26,11 +26,7 @@ func crear() -> void:
 	_pose = "quieto"
 	_posar_borrador()
 	var c: VBoxContainer = m.bandeja("Tu jugador", ir.bind(m.inicio.titulo), 0.62, Partido.PREDIO)
-	var nombre := LineEdit.new()
-	nombre.text = _borrador.nombre
-	nombre.max_length = 18
-	nombre.placeholder_text = "Nombre"
-	nombre.custom_minimum_size.y = 84
+	var nombre := Campo.new(_borrador.nombre, 18, "Tu nombre")
 	nombre.text_changed.connect(func(t): _borrador.nombre = t)
 	var otro := Kit.boton("Otro", func():
 		_borrador.nombre = _nombre_al_azar()

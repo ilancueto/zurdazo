@@ -7,7 +7,7 @@ func _ready() -> void:
 	var a := OS.get_cmdline_user_args()
 	Partida.guarda = false
 	Partida.d = Partida.nueva()
-	Partida.d.ajustes.calidad = 1
+	Partida.d.ajustes.calidad = int(OS.get_environment("CALIDAD")) if OS.has_environment("CALIDAD") else 1
 	var m = load("res://main.tscn").instantiate()
 	add_child(m)
 	await get_tree().process_frame
