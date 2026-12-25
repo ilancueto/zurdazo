@@ -486,9 +486,24 @@ static func derribado(t: float) -> Dictionary:
 		bI = Vector3(-0.75, 0, -0.45), bD = Vector3(-0.75, 0, 0.45), aI = Vector3(0.1, 0, 0), aD = Vector3(0.1, 0, 0)}
 
 
+## Brazos con las manos apoyadas en el cuerpo: [brazo, antebrazo, mano] del lado derecho; el izquierdo es su espejo.
+const APOYOS := {
+	cintura = [Vector3(3.76, -1.29, 2.27), Vector3(1.63, -0.7, 0), Vector3(0.48, 0, 0.44)],
+	rodillas = [Vector3(0.3, 1.08, 0.91), Vector3(0.49, 0.48, -0.2), Vector3(-0.15, 0, 0.67)],
+	cabeza = [Vector3(2.61, -0.95, -1.42), Vector3(1.73, -1.03, 0.02), Vector3(-0.26, 0, -0.84)],
+}
+
+
+static func apoyadas(donde: String, resto: Dictionary) -> Dictionary:
+	for i in 3:
+		var v: Vector3 = APOYOS[donde][i]
+		resto["bah"[i] + "D"] = v
+		resto["bah"[i] + "I"] = Vector3(v.x, -v.y, -v.z)
+	return resto
+
+
 static func bajon(t: float) -> Dictionary:
-	return mezcla(quieto(t), {torso = Vector3(-0.35, 0, 0), cabeza = Vector3(-0.5, 0, 0), bI = Vector3(2.5, 0, 0.55), bD = Vector3(2.5, 0, -0.55),
-		aI = Vector3(1.9, 0, 0.3), aD = Vector3(1.9, 0, -0.3)}, smoothstep(0.0, 0.45, t))
+	return mezcla(quieto(t), apoyadas("cabeza", {torso = Vector3(-0.35, 0, 0), cabeza = Vector3(-0.5, 0, 0)}), smoothstep(0.0, 0.45, t))
 
 
 ## Distintas maneras de comerse un gol, para que no hagan todos lo mismo.
@@ -496,10 +511,10 @@ static func lamento(cual: int, t: float) -> Dictionary:
 	var w := smoothstep(0.0, 0.6, t)
 	match cual % 4:
 		1: # manos en la cintura
-			return mezcla(quieto(t), {torso = Vector3(-0.12, 0, 0), cabeza = Vector3(-0.35, 0, 0), bI = Vector3(-0.35, 0, -0.75), bD = Vector3(-0.35, 0, 0.75), aI = Vector3(0.2, 0, 1.75), aD = Vector3(0.2, 0, -1.75), mI = Vector3(0, 0, -0.1), mD = Vector3(0, 0, 0.1)}, w)
+			return mezcla(quieto(t), apoyadas("cintura", {torso = Vector3(-0.12, 0, 0), cabeza = Vector3(-0.35, 0, 0), mI = Vector3(0, 0, -0.1), mD = Vector3(0, 0, 0.1)}), w)
 		2: # doblado, manos en las rodillas
-			return mezcla(quieto(t), {torso = Vector3(-0.95, 0, 0), cabeza = Vector3(0.2, 0, 0), bI = Vector3(1.05, 0, -0.1), bD = Vector3(1.05, 0, 0.1), aI = Vector3(0.1, 0, 0), aD = Vector3(0.1, 0, 0),
-				mI = Vector3(0.35, 0, -0.14), mD = Vector3(0.35, 0, 0.14), pI = Vector3(-0.45, 0, 0), pD = Vector3(-0.45, 0, 0)}, w)
+			return mezcla(quieto(t), apoyadas("rodillas", {torso = Vector3(-0.95, 0, 0), cabeza = Vector3(0.2, 0, 0),
+				mI = Vector3(0.35, 0, -0.14), mD = Vector3(0.35, 0, 0.14), pI = Vector3(-0.45, 0, 0), pD = Vector3(-0.45, 0, 0)}), w)
 		3: # abre los brazos, reclama
 			var s := sin(t * 5.0) * 0.12
 			return mezcla(quieto(t), {torso = Vector3(0.08, 0, 0), cabeza = Vector3(0.1, 0, 0), bI = Vector3(0.75 + s, 0, -0.55), bD = Vector3(0.75 + s, 0, 0.55), aI = Vector3(0.65, 0.4, 0), aD = Vector3(0.65, -0.4, 0)}, w)
@@ -534,13 +549,12 @@ static func festejo(cual: String, t: float) -> Dictionary:
 			return m.pose(minf(t, m.dura() - 0.1)).merged({libre = Vector3.ONE})
 		"saltitos":
 			var p := Mocion.de("saltos").pose(t, true)
-			p.merge({kI = Vector3(0, 0, -0.45), kD = Vector3(0, 0, 0.45), bI = Vector3(2.75, 0, 0.2 + sin(t * 9.0) * 0.15), bD = Vector3(2.75, 0, -0.2 - sin(t * 9.0) * 0.15), aI = Vector3(0.35, 0, 0), aD = Vector3(0.35, 0, 0)}, true)
+			p.merge({kI = Vector3(0, 0, -0.45), kD = Vector3(0, 0, 0.45), bI = Vector3(2.75, 0, -0.7 + sin(t * 9.0) * 0.15), bD = Vector3(2.75, 0, 0.7 - sin(t * 9.0) * 0.15), aI = Vector3(0.35, 0, 0), aD = Vector3(0.35, 0, 0)}, true)
 			return p
 		"senala":
 			return Mocion.de("senala").pose(minf(t, 3.7))
 		"estatua":
-			return mezcla(quieto(t), {torso = Vector3(0.12, 0, 0), cabeza = Vector3(0.12, 0, 0), bI = Vector3(-0.35, 0, -0.75), bD = Vector3(-0.35, 0, 0.75),
-				aI = Vector3(0.2, 0, 1.75), aD = Vector3(0.2, 0, -1.75), mI = Vector3(0, 0, -0.22), mD = Vector3(0, 0, 0.22)}, e)
+			return mezcla(quieto(t), apoyadas("cintura", {torso = Vector3(0.12, 0, 0), cabeza = Vector3(0.12, 0, 0), mI = Vector3(0, 0, -0.22), mD = Vector3(0, 0, 0.22)}), e)
 	var p := correr(t * TAU / CICLO)
 	p.kI = Vector3.ZERO
 	p.kD = Vector3.ZERO

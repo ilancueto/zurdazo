@@ -90,22 +90,30 @@ def lugar(B):
     c = (_ej(BASE, "neck02") - [0, _y0, 0]) * _k * v(-1, 1, 1)
     return c + (p - c) * (1 + (CABEZON - 1) * _w[:, None]) + v(0, SUELA, 0)
 
-def dedos(P, curva):
-    """Cierra los dedos: rota cada falange alrededor del eje de los nudillos."""
-    P = P.copy(); J = lambda n, q="head": P0[_esq["joints"][_esq["bones"][n][q]]].mean(0); P0 = P.copy()
+def _rota(eje, grados, o):
+    """Giro de `grados` alrededor de una recta que pasa por `o`."""
+    a = np.radians(grados); K = np.array([[0, -eje[2], eje[1]], [eje[2], 0, -eje[0]], [-eje[1], eje[0], 0]])
+    T = np.eye(4); T[:3, :3] = np.eye(3) + np.sin(a) * K + (1 - np.cos(a)) * K @ K; T[:3, 3] = o - T[:3, :3] @ o
+    return T
+def dedos(P, curva, junta=.0, pulgar=(8, 14, 16)):
+    """Cierra los dedos hacia la palma, cada falange alrededor del eje de los nudillos. `junta`: cuánto se arriman al mayor (0 a 1)."""
+    P0 = P; P = P.copy(); J = lambda n, q="head": P0[_esq["joints"][_esq["bones"][n][q]]].mean(0)
     for s in ".L", ".R":
-        nud = uni(J("finger2-1" + s) - J("finger5-1" + s))
+        nud = uni(J("finger2-1" + s) - J("finger5-1" + s)); mayor = uni(J("finger3-3" + s) - J("finger3-1" + s))
+        palma = uni(np.cross(nud, mayor)); palma *= -np.sign(palma[1])  # en la pose original las palmas miran al piso
         for d in range(1, 6):
-            M = np.eye(4); ang = (np.array(curva) * (1 + .12 * (d - 2))) if d > 1 else np.array(curva) * .45
-            hacia = uni(J(f"finger{d}-3{s}") - J(f"finger{d}-1{s}"))
-            eje = nud if d > 1 else uni(np.cross(hacia, np.cross(nud, hacia)))
+            o = J(f"finger{d}-1{s}"); hacia = uni(J(f"finger{d}-3{s}") - o); M = np.eye(4)
+            if d > 1:
+                # Primero se arrima, en el plano de la mano; después se dobla.
+                plano = uni(hacia - palma * (hacia @ palma)); m = uni(mayor - palma * (mayor @ palma))
+                M = _rota(palma, junta * np.degrees(np.arctan2(np.cross(plano, m) @ palma, plano @ m)), o); ang = np.array(curva) * (1 + .12 * (d - 2)); eje = uni(np.cross(hacia, palma))
+            else: ang = np.array(pulgar); eje = uni(np.cross(hacia, uni(palma + mayor * .3 - nud * .5)))
             for f in range(1, 4):
-                n = f"finger{d}-{f}{s}"; o = J(n); a = np.radians(ang[f - 1]) * (1 if s == ".R" else -1)
-                K = np.array([[0, -eje[2], eje[1]], [eje[2], 0, -eje[0]], [-eje[1], eje[0], 0]])
-                R = np.eye(3) + np.sin(a) * K + (1 - np.cos(a)) * K @ K
-                T = np.eye(4); T[:3, :3] = R; T[:3, 3] = o - R @ o
-                M = M @ T
+                n = f"finger{d}-{f}{s}"; M = M @ _rota(eje, ang[f - 1], J(n))
                 for i, w in _pes.get(n, []): P[int(i)] += w * ((M[:3, :3] @ P0[int(i)] + M[:3, 3]) - P0[int(i)])
+            if d > 1 and sum(curva) > 0:
+                yema = [int(i) for i, w in _pes[f"finger{d}-3{s}"] if w > .5]
+                assert ((P - P0)[yema].mean(0) @ palma) > .01, f"finger{d}{s} se dobla para atrás"
     return P
 
 MUNDO = lugar(BASE)
@@ -347,7 +355,7 @@ def botines():
 # --- Cuerpo entero ---
 PIEL_C, ROPA, SHORT, MEDIA, BOTIN, GUANTE = 0., 1., 2., 3., 4., 5.
 def cuerpo(arquero):
-    P = dedos(MUNDO, (10, 14, 10) if arquero else (24, 34, 22)); F = F0[CUERPO]; q = espejo(P); W = PESO
+    P = dedos(MUNDO, (8, 12, 8), .25) if arquero else dedos(MUNDO, (9, 19, 11), .7, (20, 10, 10)); F = F0[CUERPO]; q = espejo(P); W = PESO
     cam, sho, med, bot = camiseta(P, arquero), short(P), media(P), botines()
     s, m, p = local(q, "bD"), local(q, "mD"), local(q, "pD"); bw = brazo_w(W)
     mano = W[:, [H["hI"], H["hD"]]].sum(1) > .5
