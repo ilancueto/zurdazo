@@ -49,6 +49,35 @@ const dice = $('dice'), barra = $('barra').firstChild;
 // Cuadro para copiar y pegar la partida: un textarea de verdad, que anda en cualquier teléfono.
 let modo = '', alCargar = null;
 const cerrar = () => { $('cuadro').hidden = true; $('canvas').focus(); };
+// Audios largos (canción, mar de gente, bombos): el navegador los descomprime aparte y así no se traba el juego.
+const cintas = {}, Audio2 = window.AudioContext || window.webkitAudioContext;
+let ac = null;
+const arranca = c => {
+	c.fuente = ac.createBufferSource(); c.fuente.buffer = c.listo;
+	c.gana = ac.createGain(); c.gana.gain.value = 0; c.gana.gain.setTargetAtTime(c.vol, ac.currentTime, .08);
+	// La vuelta se da adentro del margen repetido: el silencio que agrega el MP3 en las puntas queda afuera.
+	if (c.largo) { c.fuente.loop = true; c.fuente.loopStart = .12; c.fuente.loopEnd = .12 + c.largo; }
+	c.fuente.connect(c.gana).connect(ac.destination); c.fuente.start();
+};
+window.zurdazoCinta = Audio2 ? {
+	carga(n, b64, largo) { cintas[n] = { datos: Uint8Array.from(atob(b64), x => x.charCodeAt(0)).buffer, largo, turno: 0 }; },
+	toca(n, vol) {
+		const c = cintas[n], turno = ++c.turno; c.vol = vol; c.quiere = true;
+		ac ||= new Audio2();
+		ac.decodeAudioData(c.datos.slice(0)).then(b => { if (c.quiere && turno === c.turno) { c.listo = b; arranca(c); } }).catch(() => {});
+	},
+	nivel(n, vol) { const c = cintas[n]; c.vol = vol; if (c.gana) c.gana.gain.setTargetAtTime(vol, ac.currentTime, .06); },
+	para(n) {
+		const c = cintas[n], f = c.fuente; c.quiere = false; c.turno++;
+		if (f) { c.gana.gain.setTargetAtTime(0, ac.currentTime, .05); f.stop(ac.currentTime + .4); }
+		c.fuente = c.gana = c.listo = null; // descomprimida ocupa veinte veces más: no se guarda
+	},
+	estado: () => JSON.stringify({ ac: ac && ac.state, t: ac && ac.currentTime, suenan: Object.keys(cintas).filter(n => cintas[n].fuente).map(n => [n, +cintas[n].vol.toFixed(2), +cintas[n].listo.duration.toFixed(2)]) }),
+} : null;
+// El teléfono no deja sonar nada hasta el primer toque, y lo corta al cambiar de aplicación.
+for (const e of ['pointerdown', 'touchend', 'click', 'keydown']) addEventListener(e, () => { if (ac && ac.state !== 'running' && !document.hidden) ac.resume(); }, true);
+document.addEventListener('visibilitychange', () => { if (ac) document.hidden ? ac.suspend() : ac.resume(); });
+
 window.zurdazoCuadro = (m, texto, cb) => {
 	modo = m; alCargar = cb;
 	$('codigo').hidden = $('ok').hidden = false; $('elegir').hidden = true;

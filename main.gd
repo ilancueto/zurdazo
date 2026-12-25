@@ -38,7 +38,7 @@ func _ready() -> void:
 	raiz.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	capa.add_child(raiz)
 	# La vez pasada se quedó en un escalón: prueba uno mejor, por si aquel día el teléfono estaba exigido.
-	_escalon = clampi(int(Partida.d.ajustes.get("escalon", 0)) - 1, 0, ESCALONES.size() - 1)
+	_escalon = clampi(int(Partida.d.ajustes.get("paso", 0)) - 1, 0, ESCALONES.size() - 1)
 	calidad()
 	escenario()
 	partido.termino.connect(_resumen)
@@ -64,32 +64,51 @@ func _cambio_tamaño() -> void:
 
 
 ## De mejor a más liviano: [líneas de la escena 3D, sombras, suavizado de bordes, resplandor].
-const ESCALONES := [[1500, true, true, true], [1300, true, true, false], [1080, true, true, false], [900, true, false, false], [900, false, false, false], [720, false, false, false], [560, false, false, false]]
+const ESCALONES := [[1500, true, true, true], [1300, true, true, false], [1080, true, true, false], [900, true, false, false], [900, false, false, false], [820, false, false, false], [740, false, false, false]]
 const LIVIANO := 4
 var _escalon := 0
-var _lento := 0.0
-var _fluidez := [] ## cuadros por segundo antes de cada bajada
+var _cuadros := PackedFloat32Array() ## cuánto tardó cada cuadro, en segundos
+var _medidas := [] ## lo que tardaba un cuadro antes de cada bajada
+var _pausa := 6.0
 var _firme := false
+var va := 0.0 ## cuadros por segundo, sin contar los tirones
 
 
 ## En automático arranca con todo y, si no llega a 45 cuadros por segundo, baja de a un escalón.
+## Mira el cuadro del medio de cada tanda: un tirón al cargar un estadio no dice nada del teléfono.
 func _cuidar_fluidez(dt: float) -> void:
-	if Partida.d.ajustes.calidad >= 0 or _t < 6.0 or _firme:
+	if _pausa > 0.0:
+		_pausa -= minf(dt, 0.05)
 		return
-	var va := Engine.get_frames_per_second()
-	_lento = _lento + dt if va < 45.0 else 0.0
-	if _lento < 2.5:
+	_cuadros.append(dt)
+	if _cuadros.size() < 180:
 		return
-	_lento = 0.0
-	_fluidez.append(va)
-	if _fluidez.size() == 3 and va < _fluidez[0] * 1.12:
-		# Bajó dos veces y va igual: el límite lo pone el teléfono (por ejemplo, ahorro de batería). Que se vea bien.
+	_cuadros.sort()
+	var medio := _cuadros[90]
+	_cuadros.clear()
+	va = 1.0 / maxf(medio, 0.001)
+	if Partida.d.ajustes.calidad >= 0 or _firme or va >= 45.0:
+		return
+	if _escalon >= LIVIANO and (va >= 28.0 or _escalon == ESCALONES.size() - 1):
+		return
+	_medidas.append(medio)
+	var n := _medidas.size()
+	if n > 2 and medio > _medidas[n - 3] * 0.88:
+		# Bajó dos veces y va igual: el límite no son los gráficos. Vuelve a donde estaba y no toca más.
 		_escalon -= 2
 		_firme = true
-	elif _escalon < ESCALONES.size() - 1:
+	else:
 		_escalon += 1
-	Partida.d.ajustes.escalon = _escalon
+	Partida.d.ajustes.paso = _escalon
+	_pausa = 4.0 # al cambiar, el teléfono prepara todo de nuevo
 	calidad()
+
+
+## Para Ajustes: con qué calidad está dibujando y a cuánto va.
+func como_va() -> String:
+	var q: int = Partida.d.ajustes.calidad
+	var e: int = [LIVIANO, 0][q] if q >= 0 else _escalon
+	return "Ahora: %s, %s." % ["completos" if e == 0 else ("casi completos" if e < 3 else ("medianos" if e < LIVIANO else "livianos")), "%d cuadros por segundo" % roundi(va) if va > 0.0 else "midiendo la velocidad"]
 
 
 func calidad() -> void:
@@ -111,7 +130,6 @@ func club_de_la_casa() -> Dictionary:
 
 func escenario() -> void:
 	var c := club_de_la_casa()
-	Sonido.club = c.nombre
 	juego.vestir(Juego.ropa_mia(c, Partida.yo()), c)
 	juego.cancha.armar(c, 1)
 
@@ -444,7 +462,6 @@ func ir_partido() -> void:
 	_a_la_cancha()
 	partido.arrancar_carrera()
 	Sonido.ambiente(true, juego.cancha.nivel / 3.0)
-	Sonido.cantar("nombre")
 	_presentar("%s, %s" % [partido.prox.titulo, partido.prox.ronda.to_lower()], partido.tramo)
 
 
@@ -496,6 +513,7 @@ func _presentar(renglon: String, luego: Callable) -> void:
 	_presenta = 0.0
 	_humeo = false
 	juego.cancha.desde_el_aire(true)
+	Sonido.toca("recibimiento")
 	p.gui_input.connect(func(e: InputEvent):
 		if e is InputEventMouseButton and e.pressed:
 			_presenta = maxf(_presenta, PRESENTA))

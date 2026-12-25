@@ -173,7 +173,11 @@ func ofertas() -> void:
 			ir(ofertas), "fuerte" if id == _oferta else "nube", 206)))
 	c.add_child(g)
 	var va := Kit.crece(Kit.boton("Elegir", _elegir_club.bind(_oferta), "fuerte", 44))
-	m.pie([Kit.fila(12, [Kit.boton("Me quedo", _elegir_club.bind(Partida.h.clubes[0]), "nube", 30), va])] if salto else [va])
+	var otros := Kit.boton("Ver otros", func():
+		Partida.otras_ofertas()
+		_oferta = -1
+		ir(ofertas), "nube", 30)
+	m.pie([Kit.fila(12, [Kit.boton("Me quedo", _elegir_club.bind(Partida.h.clubes[0]), "nube", 30), otros, va] if salto else [otros, va])])
 
 
 func _elegir_club(id: int) -> void:
@@ -205,7 +209,6 @@ func llegada(club: Dictionary, chico: String, grande: String, luego: Callable) -
 
 func _llegar(club: Dictionary, chico: String, grande: String, luego: Callable) -> void:
 	m.juego.cancha.armar(club, 1, club)
-	Sonido.club = club.nombre
 	Sonido.ambiente(true, m.juego.cancha.nivel / 3.0)
 	Sonido.toca("aplauso")
 	_escena(_ver_llegada)
@@ -311,7 +314,6 @@ func firma() -> void:
 func apreton(id: int) -> void:
 	var club := Partida.club_libre(id)
 	m.juego.cancha.armar(club, 1, club)
-	Sonido.club = club.nombre
 	_escena(_ver_apreton)
 	var dado := RandomNumberGenerator.new()
 	dado.seed = hash([id, "técnico"])

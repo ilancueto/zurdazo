@@ -20,8 +20,8 @@ func _process(dt: float) -> void:
 	mira -= dt
 	if mira < 0:
 		mira = 1.0
-		print("%4.1f  %-9s aliento %.2f  %s" % [t, Sonido.cantando, Sonido.aliento, "previa" if m._presenta >= 0 else ("menu" if paso == 0 else "partido")])
+		print("%4.1f  %-9s aliento %.2f  mar %.2f  ataque %.2f  canción %.2f  %s" % [t, Sonido.cantando, Sonido.aliento, Sonido._cintas.mar.vol, Sonido._cintas.ataque.vol, Sonido._cintas.cancion.vol, "previa" if m._presenta >= 0 else ("menu" if paso == 0 else "partido")])
 	if m.juego.estado == Juego.ESPERA and m.juego.reloj > 3.0:
 		m.juego.jugar({que = "remate", destino = Vector3(-2.9, 1.7, 0)}, {curva = -0.5, potencia = 0.7, valido = true})
-	if t > 50:
+	if t > 45:
 		get_tree().quit()

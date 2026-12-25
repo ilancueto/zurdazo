@@ -350,6 +350,20 @@ func _partida(nombre := "user://prueba.json") -> Node:
 
 
 func _carrera() -> void:
+	# En El Camino los clubes no pueden ser siempre los mismos, y "Ver otros" no repite ninguno.
+	var salieron := {}
+	for i in 20:
+		var q := _partida()
+		q.guarda = false
+		q.empezar_camino({nombre = "", numero = 10, pais = "Argentina", cara = 0})
+		var cuatro: Array = q.camino_ofertas()
+		ok(cuatro.size() == 4 and cuatro == q.camino_ofertas(), "cuatro ofertas que no cambian solas")
+		for id in cuatro:
+			salieron[id] = true
+		q.otras_ofertas()
+		ok(not q.camino_ofertas().any(func(x): return x in cuatro), "ver otros trae otros")
+	ok(salieron.size() > 25, "en 20 jugadores salieron sólo %d clubes" % salieron.size())
+	print("ofertas de El Camino: %d clubes distintos en 20 jugadores" % salieron.size())
 	var vistas := {}
 	var paises := Equipos.paises()
 	for semilla in 14:

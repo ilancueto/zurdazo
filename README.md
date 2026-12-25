@@ -21,7 +21,7 @@ Hecho en Godot 4.8 con GDScript. Texturas, estadios, escudos y sonidos salen de 
 | `core/` | Reglas sin gráficos: vuelo, trazo, arquero, jugadas, ligas, tienda, niveles de El Camino y partida guardada |
 | `escena/` | Figuras y poses, cancha, cámara, reproducción y repetición |
 | `ui/` y `main.gd` | Pantallas, marcador y desarrollo del partido |
-| `sonido/` | Efectos (`herramientas/sonidos.py`). Los cánticos (`herramientas/canticos.py`, voz de espeak-ng) están apagados y no van en la versión web: se prenden con `CANTAN` en `sonido.gd` |
+| `sonido/` | Hinchada y golpes de grabaciones reales (`herramientas/hinchada.py`), la canción del menú (`herramientas/cancion.py`), los sonidos de los botones (`herramientas/sonidos.py`) y el mezclador en vivo (`sonido.gd`). Los audios largos los toca el navegador: `zurdazoCinta` en `web/pagina.html` |
 | `arte/` | Mallas de las personas (`herramientas/gente.py` y `gente.gd`), números y texturas (`numeros.py`, `texturas.py`) |
 | `herramientas/foto.tscn`, `pantallas.tscn` | Capturas de jugadas y de pantallas |
 | `web/pagina.html` | Página de carga y cuadro del código de respaldo |
@@ -45,3 +45,24 @@ Nombres de los clubes: [openfootball](https://github.com/openfootball) (dominio 
 ## Licencias
 
 Tipografías Anton y Barlow, bajo SIL Open Font License (`arte/OFL-*.txt`). Godot Engine, licencia MIT.
+
+## Sonido
+
+La canción del menú es propia, instrumental, tocada con las muestras de [FluidR3 GM](https://packages.debian.org/fluid-soundfont-gm) de Frank Wen (licencia MIT). La hinchada y los golpes son grabaciones de freesound.org, todas CC0 (dominio público):
+
+- [612131](https://freesound.org/s/612131/), felix.blume: 60.000 personas en el Mineirão, Belo Horizonte.
+- [829456](https://freesound.org/s/829456/), itmightgetloud: 29.546 personas en el Millerntor, Hamburgo.
+- [500250](https://freesound.org/s/500250/), felix.blume: hinchas con bombos en una cancha de Valparaíso.
+- [241630](https://freesound.org/s/241630/), felix.blume: el grito de gol en el Zócalo, México, Mundial 2014.
+- [189821](https://freesound.org/s/189821/), blaukreuz: un gol en el estadio de Leipzig.
+- [494362](https://freesound.org/s/494362/), Sandermotions: el ¡uh! en la cancha del Cambuur, Leeuwarden.
+- [557189](https://freesound.org/s/557189/), Julien_Matthey: abucheo en un partido.
+- [455659](https://freesound.org/s/455659/), kyles: aplausos y silbidos al aire libre.
+- [555042](https://freesound.org/s/555042/), bittermelonheart: patada a una pelota.
+- [261267](https://freesound.org/s/261267/), musita182: patada a una pelota.
+- [521825](https://freesound.org/s/521825/), purchasing102: pelota que pica.
+- [515908](https://freesound.org/s/515908/), padpad: golpes a una almohada.
+- [816989](https://freesound.org/s/816989/), Luisa_Sanchez: red de un arco.
+- [813410](https://freesound.org/s/813410/), Luisa_Sanchez: red de un arco.
+- [494928](https://freesound.org/s/494928/), yummy9987: dos caños que se golpean.
+- [631849](https://freesound.org/s/631849/), Musik-Fan: silbato.

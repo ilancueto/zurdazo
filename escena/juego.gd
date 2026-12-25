@@ -827,12 +827,23 @@ func _armar_avisos() -> Array:
 
 # --- Reproducción ---
 
+## Cuánto levanta a la gente lo que está pasando: 0 en el medio, 1 con la pelota viajando al arco.
+func _peligro() -> float:
+	var cerca := 1.0 - smoothstep(8.0, 34.0, pelota.position.z)
+	match estado:
+		ESPERA, DECIDE, ACOMODA:
+			return 0.25 + 0.5 * cerca
+		ACCION, ESCENA:
+			return 1.0 if acc.get("que", "") == "remate" and reloj >= acc.get("arranque", 0.0) else 0.35 + 0.5 * cerca
+	return 0.0
+
 func _process(dt: float) -> void:
 	dt = minf(dt, 0.1)
 	_t += dt
 	var ritmo: float = {ESPERA: lerpf(1.0, LENTO, smoothstep(0.0, 0.4, reloj)), DECIDE: 0.3}.get(estado, 1.0)
 	_dj = dt * ritmo
 	cancha.aliento = Sonido.aliento
+	Sonido.peligro = _peligro()
 	if pausa or estado == NADA:
 		if estado == NADA:
 			for m in _marcas:
@@ -873,7 +884,6 @@ func _process(dt: float) -> void:
 						_sacar_foto()
 					cancha.euforia(1.4)
 					Sonido.callar(3.2)
-					Sonido.proximo = "nombre"
 					_anunciar()
 			if reloj >= acc.arranque + acc.t_final:
 				if not acc.get("dicho", false) and acc.get("resultado") != "gol":

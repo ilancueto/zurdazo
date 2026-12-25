@@ -35,7 +35,7 @@ static func nueva() -> Dictionary:
 		armario = Tienda.DE_ENTRADA.duplicate(),
 		usa = {botines = "b_clasico", pelotas = "p_clasica", festejos = "f_brazos"},
 		mejoras = [],
-		ajustes = {sonido = 0.8, publico = 0.8, calidad = -1, repeticiones = true},
+		ajustes = {sonido = 0.8, publico = 0.8, musica = 0.7, calidad = -1, repeticiones = true},
 		record_practica = 0,
 		carrera = {},
 	}
@@ -333,7 +333,7 @@ func camino_capitulo(k: int) -> Dictionary:
 
 
 func empezar_camino(jugador: Dictionary) -> void:
-	var x := {clubes = [], ofertas = []}
+	var x := {clubes = [], ofertas = [], suerte = randi() % 1000000}
 	for k in ["nombre", "numero", "piel", "pelo", "peinado", "cara", "barba", "pais"]:
 		if jugador.has(k):
 			x[k] = jugador[k]
@@ -404,14 +404,24 @@ func camino_sede(n: int) -> Dictionary:
 	return camino_club(n) if camino_local(n) else camino_rival(n)
 
 
-## Cuatro clubes que te quieren, siempre los mismos para tu jugador. En el salto, de los grandes.
+## Otros cuatro clubes, sin repetir los que se están viendo.
+func otras_ofertas() -> void:
+	var antes: Array = h.ofertas
+	for i in 12:
+		h.suerte = randi() % 1000000
+		h.ofertas = []
+		if not camino_ofertas().any(func(x): return x in antes):
+			return
+
+
+## Cuatro clubes que te quieren: cada jugador tiene los suyos. En el salto, de los grandes.
 func camino_ofertas() -> Array:
 	var salto: bool = h.clubes.size() > 0
 	var guardadas: Array = h.ofertas
 	if guardadas.size() == 4 and h.get("ofertas_de", "") == ("salto" if salto else "prueba"):
 		return guardadas
 	var dado := RandomNumberGenerator.new()
-	dado.seed = hash([h.nombre, h.pais, h.get("cara", 0), salto])
+	dado.seed = hash([h.get("suerte", 0), h.nombre, h.pais, h.get("cara", 0), salto])
 	var brillo := 0.0
 	for n in (Camino.EN_EL_CLUB if not salto else Camino.SALTO):
 		brillo += estrellas(n).reduce(func(a, b): return a + b) / 3.0 / (Camino.EN_EL_CLUB if not salto else Camino.SALTO)

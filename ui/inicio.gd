@@ -108,7 +108,7 @@ func ajustes(volver: Callable) -> void:
 	var c: VBoxContainer = m.hoja("Ajustes", ir.bind(volver))
 	var a: Dictionary = Partida.d.ajustes
 	var son := Kit.col(8)
-	for x: Array in [["sonido", "Efectos"], ["publico", "Hinchada"]]:
+	for x: Array in [["musica", "Música"], ["publico", "Hinchada"], ["sonido", "Efectos"]]:
 		var s := HSlider.new()
 		s.max_value = 1.0
 		s.step = 0.05
@@ -117,7 +117,8 @@ func ajustes(volver: Callable) -> void:
 		s.value_changed.connect(func(v: float): a[x[0]] = v)
 		s.drag_ended.connect(func(_c):
 			Partida.guardar()
-			Sonido.toca("patada" if x[0] == "sonido" else "gol"))
+			if x[0] != "musica":
+				Sonido.toca("patada" if x[0] == "sonido" else "aplauso"))
 		son.add_child(Kit.texto(x[1], 29, Kit.TINTA, true))
 		son.add_child(s)
 	_caja(c, son)
@@ -128,7 +129,7 @@ func ajustes(volver: Callable) -> void:
 			m.calidad()
 			Partida.guardar()
 			ir(ajustes.bind(volver)), "azul" if a.calidad == x[1] else "nube", 25)))
-	_caja(c, Kit.col(12, [Kit.texto("Gráficos", 29, Kit.TINTA, true), f, Kit.boton("Repetición de los goles: " + ("sí" if a.repeticiones else "no"), func():
+	_caja(c, Kit.col(12, [Kit.texto("Gráficos", 29, Kit.TINTA, true), f, Kit.parrafo(m.como_va(), 24), Kit.boton("Repetición de los goles: " + ("sí" if a.repeticiones else "no"), func():
 		a.repeticiones = not a.repeticiones
 		Partida.guardar()
 		ir(ajustes.bind(volver)), "nube", 27)]))
@@ -153,7 +154,7 @@ func ajustes(volver: Callable) -> void:
 			borrar.set_meta("seguro", true)
 			borrar.text = "¿Seguro? Tocá de nuevo para borrar")
 	c.add_child(borrar)
-	c.add_child(Kit.parrafo("Los cuerpos salen de MakeHuman (CC0) y los movimientos, de la base de capturas de Carnegie Mellon. Los símbolos de los escudos son de game-icons.net (CC BY 3.0). Los escudos son dibujos propios, no los oficiales, y los planteles y los avisos son inventados.", 23, Kit.CIELO))
+	c.add_child(Kit.parrafo("La hinchada son grabaciones reales de canchas de Brasil, Chile, México, Alemania y Países Bajos, de dominio público (freesound.org). La canción es propia. Los cuerpos salen de MakeHuman (CC0) y los movimientos, de la base de capturas de Carnegie Mellon. Los símbolos de los escudos son de game-icons.net (CC BY 3.0). Los escudos son dibujos propios, no los oficiales, y los planteles y los avisos son inventados.", 23, Kit.CIELO))
 
 
 func _caja(c: Control, dentro: Control) -> void:
