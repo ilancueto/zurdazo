@@ -113,7 +113,7 @@ func ajustes(volver: Callable) -> void:
 	var c: VBoxContainer = m.hoja("Ajustes", ir.bind(volver))
 	var a: Dictionary = Partida.d.ajustes
 	var son := Kit.col(8)
-	for x: Array in [["musica", "Música"], ["publico", "Hinchada"], ["sonido", "Efectos"]]:
+	for x: Array in [["musica", "Música"], ["publico", "Hinchada"], ["sonido", "Efectos"], ["relator", "Relator"]]:
 		var s := HSlider.new()
 		s.max_value = 1.0
 		s.step = 0.05
@@ -122,10 +122,17 @@ func ajustes(volver: Callable) -> void:
 		s.value_changed.connect(func(v: float): a[x[0]] = v)
 		s.drag_ended.connect(func(_c):
 			Partida.guardar()
-			if x[0] != "musica":
+			if x[0] == "relator":
+				Sonido.probar_relator()
+			elif x[0] != "musica":
 				Sonido.toca("patada" if x[0] == "sonido" else "aplauso"))
 		son.add_child(Kit.texto(x[1], 29, Kit.TINTA, true))
 		son.add_child(s)
+	son.add_child(Kit.boton("Relator: " + ("sí" if a.relata else "no"), func():
+		a.relata = not a.relata
+		Partida.guardar()
+		Sonido.probar_relator()
+		ir(ajustes.bind(volver)), "azul" if a.relata else "nube", 27))
 	_caja(c, son)
 	var f := Kit.fila(8)
 	for x: Array in [["Automático", -1], ["Livianos", 0], ["Completos", 1]]:

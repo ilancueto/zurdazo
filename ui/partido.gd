@@ -399,10 +399,12 @@ func _gol_ajeno(de_ellos: bool) -> void:
 			contra += 1
 			Sonido.toca("bronca")
 			_hinchada(6.0)
+			Sonido.relata(["gol_rival"], 0.8)
 			relato.emit("Gol de " + equipos().otro.nombre, minuto, "mal", "")
 		else:
 			favor += 1
 			Sonido.toca("gol")
+			Sonido.relata(["gol_companero", "gol"], 0.8)
 			juego.cancha.euforia(1.4)
 			_hinchada(3.0)
 			relato.emit("¡Gol de un compañero!", minuto, "bien", "")

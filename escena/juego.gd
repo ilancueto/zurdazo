@@ -940,6 +940,8 @@ func _process(dt: float) -> void:
 					_volar_pasto()
 				if a[1] == "patada":
 					_golpe = 0.4 + 0.6 * acc.fuerza
+				if a[1] == "palo" and acc.resultado == "palo":
+					Sonido.relata(Relator.momentos(acc), 0.35)
 				if a[1] == "gol":
 					if tras_gol == "portada":
 						_sacar_foto()
@@ -1123,6 +1125,9 @@ func _rebobinar_cuadro(dt: float) -> void:
 
 func _anunciar() -> void:
 	acc.dicho = true
+	# Primero grita la gente y encima entra el relator.
+	if acc.resultado != "palo":
+		Sonido.relata(Relator.momentos(acc, sit.tipo, volea), 0.8 if acc.resultado == "gol" else 0.25)
 	var texto: String = {gol = "¡GOL!", atajada = "ATAJADA", palo = "¡PALO!", afuera = "AFUERA", bloqueado = "BLOQUEADO", cortado = "CORTADO", larga = "LARGA", robada = "TE LA SACARON"}.get(acc.resultado, "")
 	if acc.resultado == "atajada" and Arquero.repetidos(memoria.slice(0, -1), acc.cruce) >= 2:
 		texto = "¡TE ESTUDIÓ!"
@@ -1954,6 +1959,8 @@ func _atajando() -> void:
 			_volar_pasto()
 		if a[1] == "guantes":
 			_golpe = 1.0
+		if a[1] == "palo" and acc.resultado == "palo":
+			Sonido.relata(["palo"], 0.35)
 	if tb < acc.t_final:
 		return
 	if not _ataja.dicho:
@@ -1962,11 +1969,13 @@ func _atajando() -> void:
 		pista.emit("")
 		match acc.resultado:
 			"gol":
+				Sonido.relata(["gol_rival"], 0.8)
 				if _ataja.get("amagado", false):
 					aviso.emit("TE ESPERÓ", "mal")
 			"atajada":
 				cancha.euforia(0.9)
 				Sonido.toca("gol_2" if not acc.agarra else "aplauso")
+				Sonido.relata(["ataja_el_nuestro", "atajada"], 0.4)
 				aviso.emit("¡ES TUYA!" if acc.agarra else "¡LA SACASTE!", "ataja")
 			"palo":
 				Sonido.toca("uh")

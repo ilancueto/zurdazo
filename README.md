@@ -50,6 +50,10 @@ Tipografías Anton y Barlow, bajo SIL Open Font License (`arte/OFL-*.txt`). Godo
 
 La canción del menú es propia, instrumental, tocada con las muestras de [FluidR3 GM](https://packages.debian.org/fluid-soundfont-gm) de Frank Wen (licencia MIT). La hinchada y los golpes son grabaciones de freesound.org, todas CC0 (dominio público):
 
+El relator es una voz real, grabada para este juego (`sonido/relator/`). Para sumar frases: `python3 herramientas/relator.py audio.m4a gol gol palo`, un momento por frase; los momentos que conoce están en `sonido/relator.gd`. Se apaga y se regula en Ajustes.
+
+De freesound salen:
+
 - [612131](https://freesound.org/s/612131/), felix.blume: 60.000 personas en el Mineirão, Belo Horizonte.
 - [829456](https://freesound.org/s/829456/), itmightgetloud: 29.546 personas en el Millerntor, Hamburgo.
 - [500250](https://freesound.org/s/500250/), felix.blume: hinchas con bombos en una cancha de Valparaíso.

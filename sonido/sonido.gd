@@ -3,6 +3,7 @@ extends Node
 ##
 ## Tres capas: el `mar` de gente no para nunca, el `ataque` crece cuando la jugada se arrima al arco
 ## y los `bombos` arrancan, cantan un rato y se apagan. Los gritos (gol, uh…) van sueltos por encima.
+## Mientras habla el relator, todo lo de la tribuna baja.
 
 const EFECTOS := ["patada", "pase", "palo", "red", "guantes", "silbato", "final", "toque", "logro", "pique", "control", "rebobina"]
 const PUBLICO := ["gol", "gol_2", "uh", "uh_2", "bronca", "aplauso", "barrio", "recibimiento"]
@@ -32,6 +33,13 @@ var _por_preparar := []
 var _cada := 0.0
 var _cintas := {} ## nombre: {dura, vuelta, va, vol, suena, voz}
 var _web: JavaScriptObject
+var _boca := AudioStreamPlayer.new()
+var _frases := {} ## momento: [grabaciones]
+var _oidas := {} ## grabación: cuándo sonó
+var _dira := "" ## lo que está por decir, dentro de _espera segundos
+var _espera := 0.0
+var _habla := 0.0 ## 0..1: cuánto se corrió la tribuna para que se oiga al relator
+var _azar := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
@@ -39,6 +47,11 @@ func _ready() -> void:
 		_sonidos[n] = load("res://sonido/%s.wav" % n)
 	for n in PUBLICO:
 		_sonidos[n] = load("res://sonido/%s.ogg" % n)
+	_frases = Relator.frases()
+	for momento in _frases:
+		for n in _frases[momento]:
+			_sonidos[n] = load(Relator.CARPETA + n + ".ogg")
+	add_child(_boca)
 	_por_preparar = _sonidos.values()
 	for i in 12:
 		var v := AudioStreamPlayer.new()
@@ -104,15 +117,64 @@ func toca(nombre: String, tono := 1.0) -> void:
 		_tapa = maxf(_tapa, 1.0 if nombre in ["gol", "bronca"] else 0.45)
 		if VARIANTES.has(nombre):
 			nombre = VARIANTES[nombre].pick_random()
+	if nombre == "rebobina":
+		_enmudecer()
 	if vol <= 0.01:
 		return
 	for v in _voces:
 		if not v.playing:
 			v.stream = _sonidos[nombre]
-			v.volume_db = linear_to_db(vol)
+			v.set_meta("gente", vol if gente else 0.0)
+			v.volume_db = linear_to_db(vol * (_corrida() if gente else 1.0))
 			v.pitch_scale = tono * randf_range(0.97, 1.03)
 			v.play()
 			return
+
+
+## El relator dice algo de esa jugada, si tiene una frase para la ocasión. `pide`: ver Relator.momentos.
+func relata(pide: Array, espera := 0.0) -> void:
+	if not Partida.d.ajustes.relata or float(Partida.d.ajustes.relator) <= 0.01:
+		return
+	var ahora := Time.get_ticks_msec() / 1000.0
+	var hace := {}
+	for n in _oidas:
+		hace[n] = ahora - _oidas[n]
+	var n := Relator.elegir(_frases, pide, hace, _azar)
+	if n != "":
+		_oidas[n] = ahora
+		_dira = n
+		_espera = espera
+
+
+## Para que se oiga cómo queda el volumen, aunque la frase haya sonado recién.
+func probar_relator() -> void:
+	_enmudecer()
+	_oidas.clear()
+	relata(["gol"])
+
+
+func _enmudecer() -> void:
+	_dira = ""
+	_boca.stop()
+
+
+func _hablar(dt: float) -> void:
+	if _dira != "":
+		_espera -= dt
+		if _espera <= 0.0:
+			_boca.stream = _sonidos[_dira]
+			_boca.play()
+			_dira = ""
+	_boca.volume_db = linear_to_db(maxf(0.001, Partida.d.ajustes.relator))
+	var pronto := _boca.playing or (_dira != "" and _espera < 0.15)
+	_habla = move_toward(_habla, 1.0 if pronto else 0.0, dt * (5.0 if pronto else 1.3))
+	for v in _voces:
+		if v.playing and v.get_meta("gente", 0.0) > 0.0:
+			v.volume_db = linear_to_db(v.get_meta("gente") * _corrida())
+
+
+func _corrida() -> float:
+	return 1.0 - 0.75 * _habla
 
 
 ## `gente`: 0 potrero … 1 estadio lleno. En los menús suena la canción y la hinchada queda de fondo.
@@ -124,6 +186,7 @@ func ambiente(prendido: bool, gente := 1.0, menu := false) -> void:
 	peligro = 0.0
 	_euforia = 0.0
 	callar(1.0)
+	_enmudecer()
 
 
 func sonando() -> bool:
@@ -138,6 +201,7 @@ func callar(segundos: float) -> void:
 
 func _process(dt: float) -> void:
 	_preparar(dt)
+	_hablar(dt)
 	var publico: float = Partida.d.ajustes.publico if _prendido else 0.0
 	_euforia = move_toward(_euforia, 0.0, dt / 9.0)
 	_tapa = move_toward(_tapa, 0.0, dt / 4.0)
@@ -145,8 +209,8 @@ func _process(dt: float) -> void:
 	_bombear(dt)
 	aliento = move_toward(aliento, maxf(_nivel, 0.0 if _menu or not _prendido else {arriba = 0.45, parejo = 0.25, abajo = 0.1}[animo]), dt)
 	_poner("cancion", _acercar("cancion", float(Partida.d.ajustes.musica) * 0.9 if _menu and _prendido else 0.0, dt * 0.7))
-	_poner("mar", _acercar("mar", publico * lerpf(0.12, 0.85, _gente) * (0.22 if _menu else 1.0 + 0.4 * _euforia), dt * 1.2))
-	_poner("ataque", publico * 0.9 * _gente * _emocion * _emocion)
+	_poner("mar", _corrida() * _acercar("mar", publico * lerpf(0.12, 0.85, _gente) * (0.22 if _menu else 1.0 + 0.4 * _euforia), dt * 1.2))
+	_poner("ataque", publico * 0.9 * _gente * _emocion * _emocion * _corrida())
 
 
 func _acercar(n: String, hasta: float, paso: float) -> float:
@@ -167,7 +231,7 @@ func _bombear(dt: float) -> void:
 		return
 	_quedan = _quedan - dt if hay else minf(_quedan - dt, 0.8)
 	_nivel = move_toward(_nivel, clampf(_quedan / 0.8, 0.0, 1.0), dt * (0.8 if _quedan > 0.8 else 1.5))
-	_poner(cantando, float(Partida.d.ajustes.publico) * GANAS[animo][2] * lerpf(0.5, 1.0, _gente) * _nivel * (1.0 - 0.65 * _tapa))
+	_poner(cantando, float(Partida.d.ajustes.publico) * GANAS[animo][2] * lerpf(0.5, 1.0, _gente) * _nivel * (1.0 - 0.65 * _tapa) * _corrida())
 	if _quedan <= 0.0:
 		_poner(cantando, 0.0)
 		cantando = ""

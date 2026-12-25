@@ -13,7 +13,7 @@ func ok(cond: bool, que: String) -> void:
 
 
 ## Sin argumentos corre todo; `-- fisica`, `-- carrera` o `-- datos` corre un grupo (para hacerlos a la vez: sh tests/todo.sh).
-const GRUPOS := {fisica = ["_red", "_trazo", "_vuelo", "_arquero", "_acciones", "_atajadas", "_segundas"], carrera = ["_liga", "_carrera"], datos = ["_guardado", "_clubes", "_escudos", "_prueba", "_camino", "_mocion"]}
+const GRUPOS := {fisica = ["_red", "_trazo", "_vuelo", "_arquero", "_acciones", "_atajadas", "_segundas"], carrera = ["_liga", "_carrera"], datos = ["_guardado", "_clubes", "_escudos", "_prueba", "_camino", "_mocion", "_relator"]}
 
 
 func _init() -> void:
@@ -383,6 +383,27 @@ func _segundas() -> void:
 	ok(goles[0.7] < 12, "con el arquero en la línea la vaselina se la come (%d de 60)" % goles[0.7])
 	ok(goles[5.2] > 40, "con el arquero salido entra (%d de 60)" % goles[5.2])
 	ok(not Jugada.es_vaselina(Vector3(0, 0.11, 14), Vector3(0, 4, 0), {potencia = 0.8}), "fuerte y por arriba no es vaselina")
+
+
+func _relator() -> void:
+	var z := _azar(8)
+	var hay := {gol = ["gol_1", "gol_2"], palo = ["palo_1"]}
+	var pica := Relator.momentos({resultado = "gol", vaselina = true, palo = -1.0, t_final = 1.0}, "mano")
+	ok(pica == ["vaselina", "gol"], "la vaselina pide su frase y si no, la de gol")
+	ok(Relator.momentos({resultado = "gol", palo = 0.4, t_final = 1.0}, "libre", true) == ["palo_y_gol", "volea", "gol_libre", "gol"], "de lo particular a lo general")
+	ok(Relator.momentos({resultado = "palo", palo = 0.4, t_final = 1.0})[0] == "palo", "al palo")
+	ok(Relator.momentos({resultado = "larga"}).is_empty() and Relator.momentos({}).is_empty(), "sin nada que decir, se calla")
+	ok(Relator.elegir(hay, pica, {}, z) in hay.gol, "sin frase de vaselina usa una de gol")
+	for i in 20:
+		ok(Relator.elegir(hay, ["gol"], {gol_1 = 3.0}, z) == "gol_2", "no repite la que se acaba de oír")
+	ok(Relator.elegir(hay, ["palo"], {palo_1 = 3.0}, z) == "" and Relator.elegir(hay, ["palo"], {palo_1 = 60.0}, z) == "palo_1", "si hay una sola, espera un rato")
+	ok(Relator.elegir(hay, ["atajada"], {}, z) == "", "sin grabación se calla")
+	var grabadas := Relator.frases()
+	ok(grabadas.has("gol") and grabadas.has("palo"), "están las frases de gol y de palo")
+	for momento in grabadas:
+		for n in grabadas[momento]:
+			var s: AudioStream = load(Relator.CARPETA + n + ".ogg")
+			ok(s != null and s.get_length() > 0.3 and s.get_length() < 6.0, "%s dura lo que una frase" % n)
 
 
 func _mocion() -> void:
