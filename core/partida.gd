@@ -498,7 +498,7 @@ func _ofertas() -> Array:
 	var mio: int = club().fuerza
 	var opciones := range(32).filter(func(id):
 		var f: int = d.clubes[id].fuerza
-		return id != c.club and f <= techo and f > mio and _division_de(id) >= division() - 1)
+		return id != c.club and f <= techo and f > mio and _division_de(id) in [division(), division() - 1])
 	opciones.sort_custom(func(a, b): return d.clubes[a].fuerza > d.clubes[b].fuerza)
 	opciones = opciones.slice(0, 6)
 	_mezclar(opciones)

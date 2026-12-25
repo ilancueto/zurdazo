@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Zurdazo</title>
+<meta name="claude:search" content="Zurdazo es un juego de fútbol 3D para jugar con el dedo o el mouse. Dibujás el tiro, el pase o la corrida y lo ves en la cancha, con comba, atajadas y repeticiones. Tiene modo carrera con ligas, ascensos, copas y penales, práctica con récord, tienda gratis y editor de clubes inventados. Gráficos simples de colores planos.">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+$GODOT_HEAD_INCLUDE
+<style>
+html,body{margin:0;height:100%;background:#10278a;color:#fff;overflow:hidden;touch-action:none;font:17px/1.45 system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+#canvas{display:block}#canvas:focus{outline:none}
+#carga{position:fixed;inset:0;background:#1437c9;display:grid;place-content:center;justify-items:center;gap:18px;text-align:center;padding:24px}
+#carga b{font:italic 900 clamp(52px,17vw,104px)/1 Impact,"Arial Narrow",sans-serif}
+#barra{width:min(300px,70vw);height:12px;border-radius:6px;background:#0c1a5c;overflow:hidden}
+#barra i{display:block;height:100%;width:0;background:#d8f34e}
+#dice{margin:0;max-width:34em}
+#cuadro{position:fixed;inset:0;background:#0c1a5ccc;display:grid;place-content:center;padding:20px}
+#cuadro[hidden]{display:none}
+#cuadro form{background:#f4f1ea;color:#101a3c;border-radius:20px;padding:20px;width:min(460px,calc(100vw - 40px));box-sizing:border-box;display:grid;gap:12px}
+#cuadro h2{margin:0;font-size:22px}#cuadro p{margin:0}
+#cuadro textarea{width:100%;box-sizing:border-box;height:130px;font:16px/1.35 ui-monospace,monospace;border:2px solid #101a3c;border-radius:12px;padding:10px;resize:none;background:#fff;color:#101a3c;-webkit-user-select:text;user-select:text;touch-action:auto}
+#cuadro div{display:flex;gap:10px}
+#cuadro button{flex:1;min-height:48px;border:0;border-radius:12px;font:700 17px system-ui,sans-serif;background:#ff4b3e;color:#fff}
+#cuadro button[type=button]{background:#fff;color:#101a3c}
+#cuadro :focus-visible{outline:3px solid #1437c9;outline-offset:2px}
+</style>
+</head>
+<body>
+<canvas id="canvas" aria-label="Zurdazo, juego de fútbol">Este navegador no puede mostrar el juego.</canvas>
+<div id="carga"><b>ZURDAZO</b><div id="barra"><i></i></div><p id="dice" role="status">Cargando…</p></div>
+<div id="cuadro" hidden role="dialog" aria-modal="true" aria-labelledby="ct"><form>
+<h2 id="ct"></h2><p id="cp"></p><textarea id="codigo" aria-labelledby="ct" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+<div><button type="button" id="cerrar">Cerrar</button><button id="ok"></button></div></form></div>
+<script src="$GODOT_URL"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const dice = $('dice'), barra = $('barra').firstChild;
+
+// Cuadro para copiar y pegar la partida: un textarea de verdad, que anda en cualquier teléfono.
+let modo = '', alCargar = null;
+const cerrar = () => { $('cuadro').hidden = true; $('canvas').focus(); };
+window.zurdazoCuadro = (m, texto, cb) => {
+	modo = m; alCargar = cb;
+	const copiar = m === 'copiar';
+	$('ct').textContent = copiar ? 'Tu código' : 'Cargar una partida';
+	$('cp').textContent = copiar ? 'Guardalo donde quieras. Tiene toda tu carrera.' : 'Pegá el código. Reemplaza la partida de este dispositivo.';
+	$('ok').textContent = copiar ? 'Copiar' : 'Cargar';
+	$('codigo').value = texto; $('codigo').readOnly = copiar;
+	$('cuadro').hidden = false; $('codigo').focus(); if (copiar) $('codigo').select();
+};
+$('cerrar').onclick = cerrar;
+$('cuadro').querySelector('form').onsubmit = async e => {
+	e.preventDefault();
+	const c = $('codigo');
+	if (modo === 'copiar') {
+		c.select();
+		let ok = false;
+		try { await navigator.clipboard.writeText(c.value); ok = true; } catch { try { ok = document.execCommand('copy'); } catch {} }
+		$('cp').textContent = ok ? 'Copiado.' : 'No se pudo copiar solo: está seleccionado, copialo a mano.';
+	} else alCargar(c.value.trim());
+};
+// Godot contesta por acá: lo que devuelve su función no llega a JavaScript.
+window.zurdazoCargado = ok => ok ? cerrar() : $('cp').textContent = 'Ese código no sirve. Tu partida quedó como estaba.';
+for (const t of ['keydown', 'keyup', 'paste']) $('cuadro').addEventListener(t, e => { if (e.key === 'Escape') cerrar(); e.stopPropagation(); });
+
+const falla = e => { console.error(e); dice.textContent = 'No se pudo abrir el juego: ' + (e && e.message || e); };
+const falta = Engine.getMissingFeatures({ threads: $GODOT_THREADS_ENABLED });
+if (falta.length) falla('a este navegador le falta ' + falta.join(', '));
+else new Engine($GODOT_CONFIG).startGame({
+	onProgress: (a, b) => { if (b > 0) { barra.style.width = 100 * a / b + '%'; dice.textContent = a < b ? `Cargando ${Math.round(100 * a / b)}%` : 'Preparando la cancha…'; } }
+}).then(() => $('carga').remove(), falla);
+}
+</script>
+</body>
+</html>

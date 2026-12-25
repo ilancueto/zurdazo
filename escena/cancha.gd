@@ -79,6 +79,7 @@ void fragment() {
 
 var entorno := WorldEnvironment.new()
 var sol := DirectionalLight3D.new()
+var relleno := DirectionalLight3D.new()
 var nivel := -1
 var _armado: Node3D
 var _red: ShaderMaterial
@@ -90,6 +91,11 @@ var sombras := true
 func _init() -> void:
 	add_child(entorno)
 	add_child(sol)
+	# Ilumina de frente a quien corre hacia la cámara en los festejos.
+	relleno.rotation_degrees = Vector3(-18, 0, 0)
+	relleno.light_energy = 0.45
+	relleno.light_specular = 0.0
+	add_child(relleno)
 
 
 func armar(nuevo_nivel: int, hora: int, c1: String, c2: String, publico := 1.0) -> void:
@@ -140,6 +146,7 @@ func _luz(hora: int) -> void:
 	sol.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sol.directional_shadow_max_distance = 45.0
 	_noche = hora == 2
+	relleno.rotation_degrees.y = 160 if tonos[4].y > 0 else 200
 
 
 var _noche := false

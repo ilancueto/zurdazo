@@ -55,6 +55,10 @@ func _ready() -> void:
 	_pista.offset_left = 40
 	_pista.offset_right = -40
 	_pista.offset_bottom = -36
+	if get_viewport_rect().size.x > get_viewport_rect().size.y:
+		# En horizontal abajo está el jugador: la ayuda va debajo del marcador.
+		_pista.set_anchors_and_offsets_preset(PRESET_TOP_WIDE)
+		_pista.offset_top = 150
 	_pista.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_texto(_grande, 124, "res://arte/Anton-Regular.ttf")
 	_grande.set_anchors_and_offsets_preset(PRESET_HCENTER_WIDE)

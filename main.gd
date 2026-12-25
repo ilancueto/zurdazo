@@ -109,8 +109,8 @@ func _process(dt: float) -> void:
 	var lejos := 2.15 / (0.728 * (franja.y - franja.x))
 	var alto := 0.728 * lejos
 	var centro_y := 0.95 - (0.5 - (franja.x + franja.y) / 2.0) * alto
-	cam.transform = Transform3D(Basis(), Vector3(sin(_t * 0.12) * 0.5, centro_y + 0.12 * lejos, 14 + lejos)).looking_at(Vector3(0, centro_y, 14))
-	cam.h_offset = 0.0 if vertical() else 1.55
+	cam.transform = Transform3D(Basis(), Vector3(sin(_t * 0.12) * 0.5, maxf(0.75, centro_y + 0.12 * lejos), 14 + lejos)).looking_at(Vector3(0, centro_y, 14))
+	cam.h_offset = 0.0 if vertical() else 1.4
 
 
 func _sin_modelo() -> void:
@@ -748,26 +748,15 @@ func ajustes(volver: Callable) -> void:
 		ir(ajustes.bind(volver)), "claro", 28))
 	c.add_child(Kit.titulo("Copia de tu partida", 38, Kit.AZUL))
 	c.add_child(Kit.parrafo("Tu progreso queda en este dispositivo. Copiá el código y guardalo para no perderlo o para pasarlo a otro."))
-	var campo := TextEdit.new()
-	campo.custom_minimum_size.y = 150
-	campo.placeholder_text = "Pegá acá un código para cargarlo"
-	campo.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
-	c.add_child(campo)
-	var dice := Kit.parrafo("")
-	c.add_child(Kit.fila(12, [
-		Kit.crece(Kit.boton("Copiar mi código", func():
-			campo.text = Partida.codigo()
-			campo.select_all()
-			DisplayServer.clipboard_set(campo.text)
-			dice.text = "Copiado. Si no se copió solo, está seleccionado arriba.", "azul", 28)),
-		Kit.crece(Kit.boton("Cargar código", func():
-			if Partida.usar_codigo(campo.text):
-				_escenario()
-				ir(titulo)
-			else:
-				dice.text = "Ese código no sirve. Tu partida quedó como estaba.", "claro", 28)),
-	]))
-	c.add_child(dice)
+	if not OS.is_userfs_persistent():
+		c.add_child(Kit.parrafo("Este navegador no deja guardar: copiá el código antes de cerrar.", 27, Kit.CORAL))
+	if OS.has_feature("web"):
+		c.add_child(Kit.fila(12, [
+			Kit.crece(Kit.boton("Copiar mi código", _cuadro.bind("copiar"), "azul", 28)),
+			Kit.crece(Kit.boton("Cargar código", _cuadro.bind("cargar"), "claro", 28)),
+		]))
+	else:
+		_codigo_de_escritorio(c)
 	var borrar := Kit.boton("Borrar todo y empezar de cero", Callable(self, "_nada"), "borde", 28)
 	borrar.pressed.connect(func():
 		if borrar.has_meta("seguro"):
@@ -777,6 +766,47 @@ func ajustes(volver: Callable) -> void:
 			borrar.set_meta("seguro", true)
 			borrar.text = "¿Seguro? Tocá de nuevo para borrar")
 	c.add_child(borrar)
+
+
+var _al_cargar: JavaScriptObject
+
+
+## En la web el código se copia y se pega en un cuadro HTML (web/pagina.html).
+func _cuadro(modo: String) -> void:
+	_al_cargar = JavaScriptBridge.create_callback(func(args):
+		var ok := Partida.usar_codigo(str(args[0]))
+		if ok:
+			_partida_nueva.call_deferred()
+		JavaScriptBridge.get_interface("window").zurdazoCargado(ok))
+	JavaScriptBridge.get_interface("window").zurdazoCuadro(modo, Partida.codigo() if modo == "copiar" else "", _al_cargar)
+
+
+func _partida_nueva() -> void:
+	_tab_div = -1
+	calidad()
+	_escenario()
+	ir(titulo)
+
+
+func _codigo_de_escritorio(c: VBoxContainer) -> void:
+	var campo := TextEdit.new()
+	campo.custom_minimum_size.y = 150
+	campo.placeholder_text = "Pegá acá un código para cargarlo"
+	campo.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	var dice := Kit.parrafo("")
+	c.add_child(campo)
+	c.add_child(Kit.fila(12, [
+		Kit.crece(Kit.boton("Copiar mi código", func():
+			campo.text = Partida.codigo()
+			DisplayServer.clipboard_set(campo.text)
+			dice.text = "Copiado.", "azul", 28)),
+		Kit.crece(Kit.boton("Cargar código", func():
+			if Partida.usar_codigo(campo.text):
+				_partida_nueva()
+			else:
+				dice.text = "Ese código no sirve. Tu partida quedó como estaba.", "claro", 28)),
+	]))
+	c.add_child(dice)
 
 
 func _nada() -> void:
@@ -874,13 +904,19 @@ func fin_partido(r: Dictionary) -> void:
 		c.add_child(Kit.medio(Kit.texto("Por penales", 28, Kit.GRIS, true)))
 	var p := Kit.panel()
 	p.add_child(Kit.col(8, [
-		_renglon("Tus goles", [Kit.titulo(str(r.goles), 38)]), _renglon("Asistencias", [Kit.titulo(str(r.asist), 38)]),
+		_renglon("Tus goles", [_cifra(r.goles)]), _renglon("Asistencias", [_cifra(r.asist)]),
 		_renglon("Experiencia", [Kit.texto("+%d" % r.xp, 32, Kit.AZUL, true)]), _renglon("Fama", [Kit.texto("+%d" % r.fama, 32, Kit.AZUL, true)]),
 	]))
 	c.add_child(p)
 	if r.subio:
 		c.add_child(Kit.medio(Kit.texto("¡Nivel %d! Tenés %d puntos para sumar" % [Partida.c.jugador.nivel, Partida.c.jugador.puntos], 29, Kit.CORAL, true)))
 	pie([Kit.boton("Seguir", ir.bind(centro), "fuerte", 38)])
+
+
+func _cifra(n: int) -> Label:
+	var l := Kit.titulo(str(n), 38)
+	l.autowrap_mode = TextServer.AUTOWRAP_OFF
+	return l
 
 
 func cierre() -> void:
@@ -929,6 +965,7 @@ func _espiar() -> void:
 		o.angulos = [-1.0, 1.0].map(func(s):
 			var q := juego.camara.unproject_position(Vector3(s * 3.1, 1.75, 0))
 			return [q.x, q.y])
+		o.arquero = juego.base_arquero.x
 		o.amigos = juego.gente.map(func(g):
 			var q := juego.camara.unproject_position(g.pos + Vector3(0, 0.9, 0))
 			return [q.x, q.y])
@@ -940,4 +977,9 @@ func _espiar() -> void:
 			while o.botones.has(clave):
 				clave += "+"
 			o.botones[clave] = [r.x, r.y]
+	if str(JavaScriptBridge.eval("window.zurdazo_orden||''", true)) == "tanda" and partido.modo == "carrera":
+		JavaScriptBridge.eval("window.zurdazo_orden=''", true)
+		partido.prox.tipo = "pais"
+		partido.contra = partido.favor
+		partido._final()
 	JavaScriptBridge.eval("window.zurdazo=%s" % JSON.stringify(o), true)

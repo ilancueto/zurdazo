@@ -71,6 +71,8 @@ func _correr() -> void:
 				await tocar("Seguir")
 			"cierre":
 				var x: Dictionary = P.c.cierre
+				if P.c.temporada == 1:
+					FileAccess.open("user://cierre.txt", FileAccess.WRITE).store_string(P.codigo())
 				print("temporada %d: puesto %d en división %d, %s, ofertas %s, stats %s" % [P.c.temporada, x.puesto, x.division, x.pasa, x.ofertas, P.c.stats])
 				var ops := botones().filter(func(b): return b.text == "")
 				ops[azar.randi() % ops.size()].pressed.emit()

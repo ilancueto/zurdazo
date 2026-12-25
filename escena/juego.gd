@@ -46,6 +46,7 @@ var _t := 0.0
 var equipo := {}
 var rival := {}
 var _rueda := Basis()
+var _marcas: Array[MeshInstance3D] = []
 var _pelota_antes := Vector3.ZERO
 
 
@@ -90,6 +91,35 @@ func _init() -> void:
 	_estela.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_estela.visible = false
 	add_child(_estela)
+
+
+func _marcar() -> void:
+	for i in 3:
+		if _marcas.size() <= i:
+			var aro := TorusMesh.new()
+			aro.inner_radius = 0.46
+			aro.outer_radius = 0.6
+			aro.rings = 24
+			aro.ring_segments = 4
+			var m := MeshInstance3D.new()
+			m.mesh = aro
+			m.scale.y = 0.15
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var mat := StandardMaterial3D.new()
+			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			mat.albedo_color = Color("d8f34e")
+			m.material_override = mat
+			add_child(m)
+			_marcas.append(m)
+	var n := 0
+	for i in gente.size():
+		if i != dueno and n < 3:
+			_marcas[n].position = gente[i].pos + Vector3(0, 0.03, 0)
+			_marcas[n].visible = estado == ESPERA
+			n += 1
+	while n < 3:
+		_marcas[n].visible = false
+		n += 1
 
 
 const PELOTA := """
@@ -230,11 +260,21 @@ func _camara_juego() -> Transform3D:
 	var ojo := pelota.position + a * lejos + Vector3(0, 3.7 if _vertical() else 3.0, 0)
 	# En vertical el arco va arriba y la pelota abajo: deja lugar para dibujar.
 	var mira := Vector3(pelota.position.x * 0.12, -0.4 if _vertical() else 0.9, 0)
-	return Transform3D(Basis(), ojo).looking_at(mira)
+	var tr := Transform3D(Basis(), ojo).looking_at(mira)
+	return tr.rotated_local(Vector3.RIGHT, -0.085) if _vertical() else tr
 
 
 func _fov() -> float:
-	var ancho: float = {jugada = 50.0, mano = 44.0, penal = 42.0}.get(sit.get("tipo", ""), 0.0)
+	var ancho: float = {mano = 44.0, penal = 42.0}.get(sit.get("tipo", ""), 0.0)
+	if sit.get("tipo", "") == "jugada":
+		# Lo más cerrado posible sin dejar afuera el arco ni a un compañero.
+		var inv := _camara_juego().affine_inverse()
+		ancho = 30.0
+		for p: Vector3 in gente.map(func(g): return g.pos) + [Vector3(-3.7, 0, 0), Vector3(3.7, 0, 0)]:
+			var l := inv * p
+			if l.z < -1.0:
+				ancho = maxf(ancho, rad_to_deg(2.0 * atan((absf(l.x) + 0.7) / -l.z)))
+		ancho = minf(ancho, 58.0)
 	if ancho == 0.0:
 		ancho = clampf(rad_to_deg(2.0 * atan(6.0 / (pelota.position.length() + 5.0))), 30.0, 46.0)
 	return ancho if _vertical() else 38.0
@@ -410,7 +450,11 @@ func _process(dt: float) -> void:
 	_t += dt
 	dt = minf(dt, 0.1)
 	if pausa or estado == NADA:
+		if estado == NADA:
+			for m in _marcas:
+				m.visible = false
 		return
+	_marcar()
 	match estado:
 		ESPERA:
 			_dibujar_quietos()
