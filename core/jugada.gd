@@ -23,6 +23,54 @@ static func lanzar(pelota: Vector3, destino: Vector3, trazo: Dictionary, at: Dic
 	return Vuelo.Bola.new(pelota, Vuelo.apuntar(pelota, destino, velocidad_tiro(potencia, at, pelota.distance_to(destino)), giro), giro)
 
 
+## Contra qué hombre de la barrera iría la pelota, cuándo y cuánto le falta (en metros) para pasarle por arriba.
+## Vacío si no hay barrera en el camino.
+static func choca_barrera(tiro: Vuelo.Bola, rivales: Array) -> Dictionary:
+	var b := tiro.copia()
+	var t := 0.0
+	for i in 200:
+		Vuelo.paso(b, false)
+		t += Vuelo.PASO
+		var delante := false
+		for r: Dictionary in rivales:
+			if not r.get("barrera", false):
+				continue
+			delante = delante or b.p.z > r.pos.z - 0.4
+			if Vector2(b.p.x - r.pos.x, b.p.z - r.pos.z).length() < 0.24 + Vuelo.RADIO + 0.05:
+				return {t = t, falta = r.pos.y + salto(t) + 1.78 + Vuelo.RADIO - b.p.y}
+		if not delante:
+			break
+	return {}
+
+
+## ¿El tiro apunta por encima de la barrera? Arriba, y con ellos en el camino.
+static func por_arriba(pelota: Vector3, destino: Vector3, trazo: Dictionary, at: Dictionary, rivales: Array) -> bool:
+	if destino.y < ARRIBA or not rivales.any(func(r): return r.get("barrera", false)):
+		return false
+	return not choca_barrera(lanzar(pelota, destino, trazo, at), rivales).is_empty()
+
+
+const ARRIBA := 1.1 ## desde esta altura el tiro libre busca pasar por encima de la barrera
+
+
+## Tiro libre por arriba: más lento y con la pelota girando hacia adelante, para que suba y caiga al arco.
+static func _colgada(pelota: Vector3, destino: Vector3, trazo: Dictionary, at: Dictionary, rivales: Array, margen: float) -> Vuelo.Bola:
+	var b := lanzar(pelota, destino, trazo, at)
+	var rapidez := b.v.length()
+	var dir := Vector3(destino.x - pelota.x, 0, destino.z - pelota.z).normalized()
+	for k in 9:
+		var c := choca_barrera(b, rivales)
+		if c.is_empty() or c.falta < -margen:
+			break
+		rapidez = maxf(15.0, rapidez * 0.955)
+		var giro := b.w - dir.cross(Vector3.UP) * 7.0
+		b = Vuelo.Bola.new(pelota, Vuelo.apuntar(pelota, destino, rapidez, giro), giro)
+	return b
+
+
+const TAPA := 0.1 ## s que pierde el arquero por tener la barrera adelante
+
+
 ## Remate. `rivales`: Array de {pos: Vector3, salta: bool}.
 static func remate(pelota: Vector3, destino: Vector3, trazo: Dictionary, at: Dictionary, arquero: Dictionary, base: Vector3, rivales: Array, azar: RandomNumberGenerator) -> Dictionary:
 	# El pie falla en ángulo: el mismo error se abre más cuanto más lejos y más fuerte.
@@ -32,7 +80,16 @@ static func remate(pelota: Vector3, destino: Vector3, trazo: Dictionary, at: Dic
 	var hacia := destino + Vector3(azar.randfn(0, dedo), azar.randfn(0, dedo * 0.6), 0)
 	hacia.y = maxf(Vuelo.RADIO, hacia.y)
 	var b := lanzar(pelota, hacia, trazo, at)
-	if absf(trazo.curva) < 0.15 and trazo.potencia > 0.65:
+	var colgada := false
+	if rivales.any(func(r): return r.get("barrera", false)):
+		colgada = por_arriba(pelota, destino, trazo, at, rivales)
+		if colgada:
+			b = _colgada(pelota, hacia, trazo, at, rivales, azar.randfn(0.2, lerpf(0.2, 0.08, clampf(at.precision / 95.0, 0.0, 1.0))))
+		# La barrera le tapa la salida: recién la ve cuando aparece por arriba o por el costado.
+		arquero = arquero.duplicate()
+		var c := choca_barrera(b, rivales)
+		arquero.tapado = TAPA if c.is_empty() else maxf(TAPA, c.t - 0.02)
+	if absf(trazo.curva) < 0.15 and trazo.potencia > 0.65 and not colgada:
 		# Seco y sin giro: la pelota "baila".
 		b.baila = 4.5 * smoothstep(0.65, 1.0, trazo.potencia)
 		b.fase = azar.randf() * TAU

@@ -30,5 +30,5 @@ static func leer(puntos: PackedVector2Array, segundos: float, alto: float) -> Di
 	return {
 		valido = true,
 		curva = clampf(curva, -1.0, 1.0),
-		potencia = clampf((ritmo - 0.25) / 1.6, 0.0, 1.0),
+		potencia = clampf((ritmo - 0.2) / 1.35, 0.0, 1.0),
 	}

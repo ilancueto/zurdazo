@@ -150,6 +150,16 @@ func _arquero() -> void:
 	print("penal ", pen, "\nlibre ", libre)
 	ok(pen.ataja > 0.12 and pen.ataja < 0.35, "penales atajados 12-35%%: %.2f" % pen.ataja)
 	ok(libre.bloqueado > 40, "la barrera sirve de algo")
+	# Un tiro libre bien dibujado, contra un rival parejo y con los atributos del comienzo.
+	var costado := _libres(2.1, -1.0, 0.6, 0.35)
+	var arriba := _libres(2.1, 1.0, 0.6, 0.35)
+	var medio := _libres(1.0, -1.0, 0.0, 0.2)
+	var bajo := _libres(0.4, 1.0, 0.0, 0.35)
+	print("tiros libres de cada 100: costado %d, por arriba %d, a media altura %d, bajo a la barrera %d" % [costado, arriba, medio, bajo])
+	ok(costado > 45 and costado < 88, "bien puesto por el costado entra seguido: %d" % costado)
+	ok(arriba > 30 and arriba < 75, "por arriba de la barrera se puede: %d" % arriba)
+	ok(medio < 35, "mal puesto lo ataja: %d" % medio)
+	ok(bajo < 12, "bajo a la barrera no pasa: %d" % bajo)
 	ok(_tasa(0.7, 300) == _tasa(0.7, 300), "mismo azar, mismo resultado")
 	# Siempre hay un tiro que entra, aun contra el mejor arquero; repetirlo ya no alcanza.
 	var fresco := _angulo(false)
@@ -158,6 +168,18 @@ func _arquero() -> void:
 	var repetido := _angulo(true)
 	print("repitiendo el mismo ángulo contra el mejor: ", repetido, "/200")
 	ok(repetido < 110, "si repetís el mismo tiro, te lo saca más de la mitad")
+
+
+## Goles de cada 100 tiros libres. `lado`: 1 al palo que tapa la barrera, -1 al otro.
+func _libres(alto: float, lado: float, comba: float, potencia: float) -> int:
+	var azar := _azar(5)
+	var at := {potencia = 36, precision = 36, efecto = 36, pase = 36, gambeta = 36}
+	var goles := 0
+	for i in 100:
+		var s := Jugada.situacion("libre", 0.4, azar)
+		var x := signf(s.pelota.x) * lado * 3.0
+		goles += int(Jugada.remate(s.pelota, Vector3(x, alto, 0), {curva = comba * signf(x), potencia = potencia}, at, s.arquero, Arquero.lugar(s.pelota, s.sale), s.rivales, azar).resultado == "gol")
+	return goles
 
 
 ## Goles de cada 100 tiros a `donde` desde `z` metros.

@@ -451,7 +451,7 @@ func _esperar() -> void:
 ## Qué se puede hacer ahora, en pocas palabras.
 func _consigna() -> String:
 	match sit.tipo:
-		"libre": return "Tiro libre: dibujá la comba"
+		"libre": return "Tiro libre: por arriba de la barrera o con comba"
 		"penal": return "Penal: elegí el palo"
 		"mano": return "Mano a mano: definí"
 		"jugada":
@@ -684,6 +684,9 @@ func _previa() -> void:
 			rotulo = "Gambeta por la " + g[1] if g.size() else "Conducir"
 		elif que.que == "remate" and volea:
 			rotulo = "Volea"
+		elif que.que == "remate" and sit.tipo == "libre":
+			if not Jugada.choca_barrera(Jugada.lanzar(pelota.position, que.destino, trazo, atributos()), rivales).is_empty():
+				rotulo = "Por arriba de la barrera" if que.destino.y >= Jugada.ARRIBA else "Va a la barrera"
 		dibujo.mostrar(_puntos, nombre, trazo, guia, rotulo)
 
 
@@ -1547,9 +1550,11 @@ func _festejar(t: float) -> void:
 		g.fig.ojear(f.position + Vector3(0, 1.6, 0))
 		n += 1
 	# La cámara retrocede delante de él hasta el banderín.
-	var ojo := f.position + rumbo * (3.5 - 0.15 * t) + lado * s * (0.4 + 0.25 * t) + Vector3(0, 1.5, 0)
-	camara.transform = Transform3D(Basis(), ojo).looking_at(f.position + Vector3(0, 0.95, 0))
-	camara.fov = 40.0
+	# En vertical el cartel del gol ocupa el tercio de arriba: ellos van en la mitad de abajo.
+	var alta := _vertical()
+	var ojo := f.position + rumbo * ((3.7 if alta else 3.5) - 0.15 * t) + lado * s * (0.4 + 0.25 * t) + Vector3(0, 1.5, 0)
+	camara.transform = Transform3D(Basis(), ojo).looking_at(f.position + Vector3(0, 1.68 if alta else 0.95, 0))
+	camara.fov = 48.0 if alta else 40.0
 
 
 # --- Lo que hacen los que no están en la jugada ---

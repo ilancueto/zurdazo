@@ -25,6 +25,8 @@ static func lugar(pelota: Vector3, sale := 0.7) -> Vector3:
 static func responder(datos: Dictionary, base: Vector3, real: Vector3, recto: Vector3, t: float, azar: RandomNumberGenerator) -> Dictionary:
 	var veces := repetidos(datos.get("memoria", []), real)
 	var reaccion: float = datos.reaccion - 0.05 * veces
+	var tapado: float = datos.get("tapado", 0.0)
+	reaccion += tapado
 	var creo: Vector3
 	if datos.has("adivina"):
 		# Penal: elige un palo antes de que salga.
@@ -36,7 +38,7 @@ static func responder(datos: Dictionary, base: Vector3, real: Vector3, recto: Ve
 			creo = Vector3(otro * azar.randf_range(1.6, 2.7), azar.randf_range(0.4, 1.5), base.z)
 	else:
 		# El efecto engaña si viene rápido; con tiempo para mirarla, la termina leyendo. La caída la calcula mejor que la comba.
-		var lee := lerpf(minf(1.0, datos.lectura + 0.08 * veces), 1.0, smoothstep(0.6, 1.2, t))
+		var lee := lerpf(minf(1.0, datos.lectura + 0.08 * veces), 1.0, smoothstep(0.6, 1.2, t - tapado * 1.5))
 		creo = recto.lerp(real, lee)
 		creo.y = lerpf(recto.y, real.y, maxf(lee, 0.85))
 	# Lejos del cuerpo y con poco tiempo se equivoca más.

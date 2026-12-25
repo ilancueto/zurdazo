@@ -89,7 +89,7 @@ func ayuda() -> void:
 	var c: VBoxContainer = m.hoja("Cómo se juega", ir.bind(titulo))
 	for x: Array in [
 		["pelota", "Patear", "Apoyá el dedo en la pelota y dibujá hasta el arco. Donde termina el trazo, ahí va."],
-		["otra", "Dar efecto", "Dibujá una curva: la pelota sale hacia ese lado y vuelve. Sirve para esquivar la barrera."],
+		["otra", "Dar efecto", "Dibujá una curva: la pelota sale hacia ese lado y vuelve. En un tiro libre sirve para rodear la barrera; si apuntás a la mitad de arriba del arco, la pelota les pasa por encima."],
 		["mejora", "Potencia", "Cuanto más rápido dibujás, más fuerte sale. Si te pasás, se levanta."],
 		["sigue", "Pasar", "Terminá el trazo sobre un compañero, o en el espacio vacío para que corra a buscarla: el número te dice quién va. Si después es gol, sumás una asistencia."],
 		["otra", "Volea", "Un pase por arriba cerca del arco le cae en el aire: dibujá el tiro antes de que pique."],

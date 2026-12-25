@@ -32,7 +32,7 @@ func _ready() -> void:
 	j.azar.seed = 3
 	j.rebobinadas = 1 if caso == "rebobina" else 0
 	j.fallada.connect(func(_r): fallo = true)
-	j.preparar(Jugada.situacion({libre = "libre", globo = "libre", pase = "jugada", corte = "jugada", correr = "jugada", espacio = "jugada", volea = "jugada", gambeta = "jugada", mano = "mano", penal = "penal"}.get(caso, "practica"), 0.35, azar))
+	j.preparar(Jugada.situacion({libre = "libre", colgada = "libre", globo = "libre", pase = "jugada", corte = "jugada", correr = "jugada", espacio = "jugada", volea = "jugada", gambeta = "jugada", mano = "mano", penal = "penal"}.get(caso, "practica"), 0.35, azar))
 	if caso in ["ellos", "mio"]:
 		j.gol_ajeno(caso == "ellos", azar)
 		k = 1
@@ -53,6 +53,9 @@ func _tirar() -> void:
 			trazo.potencia = 0.0
 			trazo.curva = 0.8
 		"libre": trazo.curva = 0.7
+		"colgada":
+			que.destino = Vector3(signf(j.pelota.position.x) * 2.9, 2.0, 0)
+			trazo.potencia = 0.35
 		"penal": que.destino = Vector3(2.6, 0.5, 0)
 		"correr":
 			if jugo == 0:
@@ -65,7 +68,7 @@ func _tirar() -> void:
 		_buscar(que, trazo)
 		jugo += 1
 		return
-	var quiere: String = {atajada = "atajada", rebobina = "atajada", gol = "gol", corte = "cortado", pase = "pase"}.get(caso, "")
+	var quiere: String = {atajada = "atajada", colgada = "gol", rebobina = "atajada", gol = "gol", corte = "cortado", pase = "pase"}.get(caso, "")
 	for i in 60:
 		j.jugar(que, trazo)
 		if quiere == "" or jugo > 0 or j.acc.resultado == quiere:
