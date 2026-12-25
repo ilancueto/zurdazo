@@ -13,8 +13,13 @@ float marco(vec2 q, float mx, float z1) {
 void vertex() { p = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz; }
 void fragment() {
 	vec3 a = texture(mata, p * 0.5).rgb;
+#ifdef LIVIANO
+	vec3 b = texture(mata, p.yx * 0.03 + 0.3).rgb;
+	float manchas = b.g * 0.6 + b.b * 0.4;
+#else
 	vec3 b = texture(mata, p.yx * 0.071 + 0.3).rgb;
 	float manchas = texture(mata, p * 0.017).g * 0.55 + b.b * 0.45;
+#endif
 	// Corte a máquina: franjas a lo ancho y, más suave, a lo largo.
 	float s = p.y / 5.5, w = fwidth(s);
 	float franja = smoothstep(0.25 - w, 0.25 + w, abs(fract(s * 0.5) - 0.5));

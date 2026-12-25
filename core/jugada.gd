@@ -290,7 +290,8 @@ static func situacion(tipo: String, dificultad: float, azar: RandomNumberGenerat
 		"mano":
 			s.pelota = Vector3(azar.randf_range(-6, 6), Vuelo.RADIO, azar.randf_range(12, 17))
 			s.sale = 3.4
-			s.rivales = [{pos = Vector3(s.pelota.x + azar.randf_range(-3, 3), 0, s.pelota.z + 3.0)}]
+			# Corre de atrás, por el lado donde no tapa la pelota ni al que patea.
+			s.rivales = [{pos = Vector3(s.pelota.x - azar.randf_range(2.0, 3.2), 0, s.pelota.z + azar.randf_range(1.6, 2.6))}]
 		"practica":
 			s.pelota = Vector3(azar.randf_range(-9, 9), Vuelo.RADIO, azar.randf_range(11, 17.0 + 8.0 * dificultad))
 		_:

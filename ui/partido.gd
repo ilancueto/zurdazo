@@ -7,7 +7,8 @@ signal relato(texto: String, minuto: int, tono: String)
 signal termino(resumen: Dictionary)
 
 var juego: Juego
-var modo := "" ## "carrera" o "practica"
+var modo := "" ## "carrera", "practica" o "camino"
+var paso := 0 ## nivel de El Camino
 var prox := {}
 var favor := 0
 var contra := 0
@@ -72,6 +73,20 @@ static func vestir_carrera(j: Juego, p: Dictionary) -> void:
 	j.cancha.armar(nivel, absi(hora), dueno.c1, dueno.c2)
 
 
+func arrancar_camino(n: int) -> void:
+	modo = "camino"
+	paso = n
+	tanda = {}
+	juego.memoria = []
+	juego.at_fijo = Camino.atributos(n)
+	var c := Camino.capitulo(n)
+	juego.cancha.armar(c.cancha, c.hora, c.club.c1 if c.club.c1 != "ffffff" else c.club.c2, c.club.c2 if c.club.c1 != "ffffff" else c.club.c1)
+	juego.vestir(Juego.ropa_mia(c.club, Partida.c.jugador if Partida.hay_carrera() else {peinado = "jopo"}), Juego.alternativa(c.club, c.otro))
+	Sonido.toca("silbato")
+	juego.preparar(Camino.situacion(n))
+	cambio.emit()
+
+
 func arrancar_practica() -> void:
 	modo = "practica"
 	goles = 0
@@ -104,7 +119,8 @@ func tramo() -> void:
 		contra += 1
 		minuto = azar.randi_range(minuto + 1, maxi(minuto + 1, hasta - 1))
 		cambio.emit()
-		Sonido.toca("uh")
+		Sonido.toca("bronca")
+		_hinchada(6.0)
 		relato.emit("Gol de " + Partida.club(prox.rival).nombre, minuto, "mal")
 		await _pausa(1.7)
 	elif r < s.ellos + s.nosotros:
@@ -112,7 +128,8 @@ func tramo() -> void:
 		minuto = azar.randi_range(minuto + 1, maxi(minuto + 1, hasta - 1))
 		cambio.emit()
 		Sonido.toca("gol")
-		juego.cancha.euforia(1.0)
+		juego.cancha.euforia(1.4)
+		_hinchada(3.0)
 		relato.emit("¡Gol de un compañero!", minuto, "bien")
 		await _pausa(1.7)
 	if not vivo():
@@ -134,12 +151,29 @@ func tramo() -> void:
 	juego.preparar(_sit)
 
 
+## La tribuna canta según cómo va el partido.
+func _hinchada(segundos: float) -> void:
+	Sonido.animo = "arriba" if favor > contra else ("abajo" if favor < contra else "parejo")
+	Sonido.callar(segundos)
+
+
 func _pausa(s: float) -> void:
 	await get_tree().create_timer(s, false).timeout
 
 
 func _termino_chance(r: Dictionary) -> void:
 	adelanto = 0
+	if modo == "camino":
+		var j := {resultado = r.resultado, kmh = 0}
+		if r.acc.que == "remate":
+			j = Camino.resumen(r.acc, r.acc.curva, r.mio, juego.toques_pase, juego.corridas)
+		var e := Camino.evaluar(paso, j)
+		var antes := Partida.estrellas(paso).duplicate()
+		Partida.anotar_estrellas(paso, e)
+		modo = ""
+		juego.at_fijo = {}
+		termino.emit({modo = "camino", nivel = paso, estrellas = e, antes = antes, jugada = j})
+		return
 	if modo == "practica":
 		if r.resultado == "gol":
 			goles += 1
@@ -170,6 +204,7 @@ func _termino_chance(r: Dictionary) -> void:
 			goles += 1
 		elif r.asistencia:
 			asist += 1
+		_hinchada(0.5)
 	cambio.emit()
 	tramo()
 
@@ -235,7 +270,7 @@ func _penal(gol: bool) -> void:
 		var ellos := int(azar.randf() < (0.64 if Partida.mejora("m_muralla") else 0.75))
 		tanda.suyos.append(ellos)
 		cambio.emit()
-		Sonido.toca("uh" if ellos else "gol")
+		Sonido.toca("bronca" if ellos else "gol")
 		relato.emit(Partida.club(prox.rival).nombre + (": gol" if ellos else ": ¡lo erró!"), 90, "mal" if ellos else "bien")
 		await _pausa(1.5)
 		if not vivo():
@@ -249,6 +284,7 @@ func _penal(gol: bool) -> void:
 
 func _cerrar(penales: int) -> void:
 	Sonido.toca("final")
+	Sonido.toca("aplauso")
 	var p := prox
 	var club := Partida.club().duplicate()
 	var r := {favor = favor, contra = contra, goles = goles, asist = asist, penales = penales}
@@ -265,5 +301,6 @@ func abandonar() -> void:
 	adelanto = 0
 	modo = ""
 	tanda = {}
+	juego.at_fijo = {}
 	juego.estado = Juego.NADA
 	juego.limpiar()

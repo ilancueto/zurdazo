@@ -1,13 +1,55 @@
 class_name Liga
-## Clubes inventados, fixture, tabla y simulación de los demás partidos.
+## Clubes, fixture, tabla y simulación de los demás partidos.
 
-const DIVISIONES := ["Primera", "Ascenso", "Regional", "Liga Barrial"]
+const DIVISIONES := ["Primera", "Nacional", "Federal", "Metropolitana"]
 const FUERZAS := [[68, 86], [55, 68], [42, 55], [30, 42]]
 const COPAS := {nacional = "Copa del País", campeones = "Copa de Campeones"}
 const RONDAS := {16: "Octavos", 8: "Cuartos", 4: "Semifinal", 2: "Final"}
 
-# nombre, sigla, color 1, color 2, dibujo (0 liso, 1 bastones, 2 banda, 3 mitades, 4 aros)
+## nombre, sigla, color 1, color 2, dibujo (los de escena/sombreado/cuerpo.gdshader) y, si hace falta, {c3, short, medias, tinta}.
+## Nombres: openfootball (dominio público). Colores tradicionales; los escudos son dibujos propios. El orden dentro de cada división es nuestro.
 const CLUBES := [
+	# Primera
+	["Boca Juniors", "BOC", "10357f", "f6c700", 5, {short = "10357f"}], ["River Plate", "RIV", "ffffff", "d81e2c", 2, {short = "17181c", medias = "ffffff", tinta = "17181c"}],
+	["Racing Club", "RAC", "74b9e6", "ffffff", 1, {short = "17223f", tinta = "17181c"}], ["Independiente", "IND", "d4141f", "ffffff", 0, {short = "d4141f"}],
+	["San Lorenzo", "SLO", "1c2d6b", "c8202f", 1, {short = "ffffff", tinta = "ffffff"}], ["Vélez Sarsfield", "VEL", "ffffff", "1f4fa8", 6, {medias = "ffffff"}],
+	["Estudiantes", "EST", "d81f2a", "ffffff", 1, {short = "17181c", medias = "ffffff", tinta = "17181c"}], ["Rosario Central", "CEN", "143c8c", "f7c81e", 1, {short = "143c8c", tinta = "ffffff"}],
+	# Nacional
+	["Huracán", "HUR", "ffffff", "d22630", 0, {medias = "ffffff"}], ["Talleres", "TAL", "1b2f6e", "ffffff", 1, {short = "1b2f6e", tinta = "d22630"}],
+	["Argentinos Juniors", "ARG", "d8232a", "ffffff", 2, {short = "ffffff"}], ["Lanús", "LAN", "7a1a33", "ffffff", 0, {short = "7a1a33"}],
+	["Newell's Old Boys", "NOB", "c9202c", "17181c", 3, {short = "17181c", tinta = "ffffff"}], ["Belgrano", "BEL", "6db6e3", "17181c", 0, {tinta = "17181c"}],
+	["Platense", "PLA", "ffffff", "5a3a22", 5, {medias = "5a3a22"}], ["Tigre", "TIG", "1d3f94", "d4202c", 5, {short = "1d3f94", tinta = "ffffff"}],
+	# Federal
+	["Gimnasia La Plata", "GLP", "ffffff", "1b2a5e", 5, {medias = "ffffff"}], ["Unión", "UNI", "d5202b", "ffffff", 1, {short = "17223f", tinta = "17181c"}],
+	["Colón", "COL", "c81f2b", "17181c", 3, {short = "17181c", tinta = "ffffff"}], ["Banfield", "BAN", "14834a", "ffffff", 1, {tinta = "17181c"}],
+	["Godoy Cruz", "GOD", "1f3f98", "ffffff", 7, {short = "1f3f98"}], ["Atlético Tucumán", "ATU", "6fb7e4", "ffffff", 1, {short = "17181c", tinta = "17181c"}],
+	["Defensa y Justicia", "DYJ", "f5d21c", "157a43", 0, {medias = "157a43", tinta = "157a43"}], ["Instituto", "INS", "d3212c", "ffffff", 1, {tinta = "17181c"}],
+	# Metropolitana
+	["Quilmes", "QUI", "ffffff", "1c3f94", 0, {medias = "ffffff"}], ["Chacarita Juniors", "CHA", "c81f2b", "17181c", 1, {short = "17181c", tinta = "ffffff"}],
+	["Ferro Carril Oeste", "FER", "0f7a44", "ffffff", 0, {}], ["Atlanta", "ATL", "1b3f8f", "f5cb1f", 1, {tinta = "ffffff"}],
+	["All Boys", "ALL", "ffffff", "17181c", 0, {medias = "ffffff"}], ["Nueva Chicago", "CHI", "12723f", "17181c", 1, {short = "17181c", tinta = "ffffff"}],
+	["Deportivo Morón", "MOR", "ffffff", "d3202b", 7, {medias = "ffffff", tinta = "17181c"}], ["Almagro", "ALG", "1d4ea0", "17181c", 1, {short = "17181c", tinta = "ffffff"}],
+	# Del exterior
+	["Peñarol", "PEÑ", "17181c", "f5cc1a", 1, {short = "17181c", tinta = "ffffff"}], ["Nacional", "NAC", "ffffff", "1d3f94", 0, {medias = "ffffff"}],
+	["Colo-Colo", "CCO", "ffffff", "17181c", 0, {}], ["Olimpia", "OLI", "ffffff", "17181c", 5, {medias = "ffffff"}],
+	["Atlético Nacional", "ANA", "12854a", "ffffff", 1, {tinta = "17181c"}], ["Palmeiras", "PAL", "14663d", "ffffff", 0, {}],
+	["Flamengo", "FLA", "c4161f", "17181c", 4, {short = "ffffff", tinta = "ffffff"}],
+]
+## Otros que se pueden traer desde "Editar clubes".
+const SUPLENTES := [
+	["Independiente Rivadavia", "IRI", "1c3f94", "ffffff", 0, {}], ["Barracas Central", "BAR", "d3202b", "ffffff", 1, {tinta = "17181c"}],
+	["Deportivo Riestra", "RIE", "17181c", "ffffff", 0, {}], ["Central Córdoba", "CCS", "17181c", "ffffff", 1, {tinta = "d3202b"}],
+	["Sarmiento", "SAR", "12803f", "ffffff", 0, {}], ["Aldosivi", "ALD", "12803f", "f5cc1a", 1, {tinta = "ffffff"}],
+	["San Martín de Tucumán", "SMT", "d3202b", "ffffff", 1, {tinta = "17181c"}], ["San Martín de San Juan", "SMS", "12803f", "17181c", 1, {tinta = "ffffff"}],
+	["Temperley", "TEM", "6db6e3", "ffffff", 0, {}], ["Los Andes", "LAN", "d3202b", "ffffff", 1, {tinta = "17181c"}],
+	["Villa Dálmine", "DAL", "5b2a86", "ffffff", 0, {}], ["Gimnasia de Jujuy", "GJU", "6db6e3", "ffffff", 1, {tinta = "17181c"}],
+	["Gimnasia de Mendoza", "GME", "ffffff", "17181c", 1, {tinta = "d3202b"}], ["Patronato", "PAT", "d3202b", "17181c", 1, {tinta = "ffffff"}],
+	["Olimpo", "OLB", "f5cc1a", "17181c", 1, {tinta = "ffffff"}], ["Chaco For Ever", "CFE", "17181c", "ffffff", 1, {tinta = "d3202b"}],
+]
+const EXTRAS := ["c3", "short", "medias", "tinta"]
+
+## Los clubes con los que venían las partidas viejas: sirve para saber cuáles tocó cada uno.
+const INVENTADOS := [
 	["Atlético Cumbre", "CUM", "1f4fd8", "ffffff", 1], ["Real Quebracho", "QUE", "8e1b2c", "f2d9a0", 0],
 	["Puerto Bravo", "PBR", "0b6e8a", "ffd23f", 2], ["Deportivo Faro", "FAR", "f7f7f7", "d62828", 4],
 	["Unión del Valle", "UDV", "1b7f3b", "ffffff", 3], ["Estrella Austral", "EAU", "59b7e8", "14213d", 0],
@@ -31,6 +73,23 @@ const CLUBES := [
 ]
 
 
+## Pone los datos de una fila sobre un club, sin tocarle la fuerza.
+static func pintar(club: Dictionary, fila: Array) -> void:
+	for k in EXTRAS:
+		club.erase(k)
+	club.merge({nombre = fila[0], sigla = fila[1], c1 = fila[2], c2 = fila[3], dibujo = fila[4]}, true)
+	if fila.size() > 5:
+		club.merge(fila[5], true)
+
+
+## Una partida vieja recibe los clubes reales, menos los que la persona editó.
+static func actualizar(clubes: Array) -> void:
+	for i in clubes.size():
+		var c: Dictionary = clubes[i]
+		if [c.nombre, c.sigla, c.c1, c.c2, c.dibujo] == INVENTADOS[i]:
+			pintar(c, CLUBES[i])
+
+
 static func clubes_nuevos() -> Array:
 	var out := []
 	for i in CLUBES.size():
@@ -41,7 +100,9 @@ static func clubes_nuevos() -> Array:
 			f = roundi(lerpf(rango[1], rango[0], (i % 8) / 7.0))
 		else:
 			f = 74 + (i - 32) * 3
-		out.append({nombre = c[0], sigla = c[1], c1 = c[2], c2 = c[3], dibujo = c[4], fuerza = f})
+		var club := {fuerza = f}
+		pintar(club, c)
+		out.append(club)
 	return out
 
 

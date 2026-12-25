@@ -150,6 +150,30 @@ static func medio(l: Label) -> Label:
 	return l
 
 
+static func estrella(prendida: bool, tam := 40.0) -> Control:
+	var e := Estrella.new()
+	e.prendida = prendida
+	e.custom_minimum_size = Vector2(tam, tam)
+	e.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return e
+
+
+class Estrella extends Control:
+	var prendida := false
+
+	func _init() -> void:
+		mouse_filter = MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var p := PackedVector2Array()
+		var r := size.x * 0.5
+		for i in 10:
+			p.append(size * 0.5 + Vector2.UP.rotated(i * PI / 5) * (r if i % 2 == 0 else r * 0.46))
+		draw_colored_polygon(p, Color("ffc21a") if prendida else Color("aab2cc"))
+		p.append(p[0])
+		draw_polyline(p, Color("101a3c"), maxf(1.5, size.x * 0.05), true)
+
+
 static func escudo(club: Dictionary, tam := 72) -> Control:
 	var e := Escudo.new()
 	e.club = club
@@ -183,6 +207,7 @@ class Escudo extends Control:
 		draw_colored_polygon(_forma(0), Color("101a3c"))
 		var dentro := _forma(size.x * 0.05)
 		draw_colored_polygon(dentro, c1)
+		var c3 := Color(club.get("c3", club.c2))
 		var bandas := []
 		var w := size.x
 		var h := size.y
@@ -192,6 +217,21 @@ class Escudo extends Control:
 					bandas.append(Rect2(w * (0.14 + i * 0.29), 0, w * 0.14, h))
 			3:
 				bandas.append(Rect2(w * 0.5, 0, w * 0.5, h))
+			5:
+				bandas.append(Rect2(0, h * 0.34, w, h * 0.32))
+			7:
+				bandas.append(Rect2(w * 0.32, 0, w * 0.36, h))
+			8:
+				for i in 6:
+					bandas.append(Rect2(w * (0.13 + i * 0.14), 0, w * 0.03, h))
+			9:
+				bandas.append(Rect2(0, 0, w * 0.2, h))
+				bandas.append(Rect2(w * 0.8, 0, w * 0.2, h))
+			10:
+				bandas.append(Rect2(w * 0.5, 0, w * 0.5, h * 0.48))
+				bandas.append(Rect2(0, h * 0.48, w * 0.5, h * 0.52))
+			11:
+				bandas.append(Rect2(0, 0, w, h * 0.3))
 			4:
 				for i in 3:
 					bandas.append(Rect2(0, h * (0.1 + i * 0.3), w, h * 0.15))
@@ -201,6 +241,13 @@ class Escudo extends Control:
 		if int(club.dibujo) == 2:
 			for poli in Geometry2D.intersect_polygons(dentro, PackedVector2Array([Vector2(0, h * 0.1), Vector2(w * 0.25, 0), Vector2(w, h * 0.75), Vector2(w * 0.8, h)])):
 				draw_colored_polygon(poli, c2)
+		if int(club.dibujo) == 6:
+			var uve := PackedVector2Array([Vector2(0, h * 0.02), Vector2(w * 0.24, h * 0.02), Vector2(w * 0.5, h * 0.6), Vector2(w * 0.76, h * 0.02), Vector2(w, h * 0.02), Vector2(w * 0.5, h * 0.95)])
+			for poli in Geometry2D.intersect_polygons(dentro, uve):
+				draw_colored_polygon(poli, c2)
+		var borde := dentro.duplicate()
+		borde.append(dentro[0])
+		draw_polyline(borde, c3 if c3 != c1 else c2, maxf(1.5, w * 0.035), true)
 		var f: Font = preload("res://arte/Anton-Regular.ttf")
 		var t := int(w * 0.36)
 		var s := String(club.sigla)

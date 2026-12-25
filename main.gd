@@ -51,6 +51,21 @@ func _cambio_tamaño() -> void:
 			ir(actual)
 
 
+## En automático, si el equipo no llega a 40 cuadros por segundo baja de a poco la resolución de la escena.
+var _ahorro := 1.0
+var _lento := 0.0
+
+
+func _cuidar_fluidez(dt: float) -> void:
+	if Partida.d.ajustes.calidad >= 0 or _t < 6.0 or _ahorro <= 0.5:
+		return
+	_lento = _lento + dt if Engine.get_frames_per_second() < 40.0 else 0.0
+	if _lento > 2.5:
+		_lento = 0.0
+		_ahorro *= 0.84
+		calidad()
+
+
 func calidad() -> void:
 	var q: int = Partida.d.ajustes.calidad
 	if q < 0:
@@ -58,7 +73,7 @@ func calidad() -> void:
 	juego.cancha.sombras = q == 1
 	juego.cancha.sol.shadow_enabled = q == 1
 	var alto := maxf(1.0, get_window().size.y)
-	get_viewport().scaling_3d_scale = clampf((1500.0 if q == 1 else 900.0) / alto, 0.4, 1.0)
+	get_viewport().scaling_3d_scale = clampf((1500.0 if q == 1 else 900.0) / alto * _ahorro, 0.35, 1.0)
 	get_viewport().msaa_3d = Viewport.MSAA_2X if q == 1 else Viewport.MSAA_DISABLED
 
 
@@ -89,6 +104,7 @@ func posar(pose := "quieto", ropa := {}) -> void:
 
 func _process(dt: float) -> void:
 	_t += dt
+	_cuidar_fluidez(dt)
 	if OS.is_debug_build() and OS.has_feature("web"):
 		_espiar()
 	if not modelo:
@@ -123,11 +139,21 @@ func _sin_modelo() -> void:
 # --- Armado de pantallas ---
 
 func ir(cual: Callable) -> void:
+	var igual: bool = not actual.is_null() and actual.get_method() == cual.get_method()
+	var bajado := 0
+	if igual and pantalla and pantalla.has_meta("lista"):
+		bajado = pantalla.get_meta("lista").scroll_vertical
 	actual = cual
 	if pantalla:
 		pantalla.queue_free()
 		pantalla = null
 	cual.call()
+	if bajado and pantalla and pantalla.has_meta("lista"):
+		# Se rehízo la misma pantalla: queda donde estaba.
+		var s: ScrollContainer = pantalla.get_meta("lista")
+		await get_tree().process_frame
+		if is_instance_valid(s):
+			s.scroll_vertical = bajado
 
 
 func _nueva(modal := false) -> Control:
@@ -186,6 +212,7 @@ func hoja(tit: String, volver := Callable(), alto := 1.0) -> VBoxContainer:
 	var dentro := Kit.col(16)
 	s.add_child(dentro)
 	pantalla.set_meta("columna", c)
+	pantalla.set_meta("lista", s)
 	return dentro
 
 
@@ -223,6 +250,7 @@ func titulo() -> void:
 		menu.add_child(Kit.boton("Seguir carrera", ir.bind(centro), "fuerte", 40))
 	else:
 		menu.add_child(Kit.boton("Empezar carrera", _crear, "fuerte", 40))
+	menu.add_child(Kit.boton("El Camino · %d de %d estrellas" % [Partida.total_estrellas(), Camino.NIVELES.size() * 3] if Partida.total_estrellas() else "El Camino", ir.bind(camino), "lima", 34))
 	menu.add_child(Kit.boton("Práctica", _ir_practica, "azul"))
 	menu.add_child(Kit.fila(16, [Kit.crece(Kit.boton("Tienda", ir.bind(tienda.bind(titulo)), "claro")), Kit.crece(Kit.boton("Ajustes", ir.bind(ajustes.bind(titulo)), "claro"))]))
 	menu.add_child(Kit.boton("Cómo se juega", ir.bind(ayuda), "claro"))
@@ -248,6 +276,7 @@ func ayuda() -> void:
 		["Potencia", "Cuanto más rápido dibujás, más fuerte sale. Si te pasás, se levanta."],
 		["Pasar", "Terminá el trazo sobre un compañero. Si después es gol, sumás una asistencia."],
 		["Conducir", "Terminá el trazo en el pasto libre y corrés con la pelota hasta ahí. Si un rival está cerca, te la saca."],
+		["El Camino", "Treinta jugadas armadas, del potrero a la final. Cada una tiene tres estrellas y se repite las veces que quieras."],
 		["El arquero", "Tarda en reaccionar y se confunde con el efecto. Pero si repetís el mismo lugar, te estudia."],
 	]:
 		var p := Kit.panel()
@@ -255,10 +284,121 @@ func ayuda() -> void:
 		c.add_child(p)
 
 
+# --- El Camino ---
+
+func camino() -> void:
+	_sin_modelo()
+	var c := hoja("El Camino", ir.bind(titulo))
+	c.add_child(Kit.parrafo("Del potrero a la final. Cada nivel es una jugada con tres estrellas: el gol abre el que sigue y las otras las podés juntar en varios intentos, sin límite."))
+	for k in Camino.CAPITULOS.size():
+		var cap: Dictionary = Camino.CAPITULOS[k]
+		var ids := Camino.de(k)
+		var suma := 0
+		for n in ids:
+			suma += Partida.estrellas(n).reduce(func(a, b): return a + b)
+		var caja := Kit.panel()
+		var v := Kit.col(14)
+		caja.add_child(v)
+		v.add_child(Kit.fila(14, [Kit.escudo(cap.club, 62), Kit.crece(_centrado(Kit.col(0, [Kit.titulo(cap.nombre, 38, Kit.AZUL), Kit.texto("%d de %d estrellas" % [suma, ids.size() * 3], 25, Kit.GRIS)])))]))
+		var g := GridContainer.new()
+		g.columns = 3
+		g.add_theme_constant_override("h_separation", 12)
+		g.add_theme_constant_override("v_separation", 12)
+		v.add_child(g)
+		for n: int in ids:
+			var abierto := Partida.nivel_abierto(n)
+			var e := Partida.estrellas(n)
+			var b := Kit.boton("", ir.bind(paso.bind(n)), "lima" if abierto and e[0] == 0 else "claro")
+			b.name = "nivel%d" % (n + 1)
+			b.disabled = not abierto
+			b.custom_minimum_size.y = 128
+			var fondo := Kit.caja(Kit.CREMA if abierto and e[0] else (Kit.LIMA if abierto else Color("d5d9e6")), 16, 10)
+			for x in ["normal", "hover", "disabled"]:
+				b.add_theme_stylebox_override(x, fondo)
+			var filas := Kit.fila(4)
+			filas.alignment = BoxContainer.ALIGNMENT_CENTER
+			for i in 3:
+				filas.add_child(Kit.estrella(e[i] > 0, 34))
+			var d := Kit.col(2, [Kit.medio(Kit.titulo(str(n + 1), 48, Kit.TINTA if abierto else Color(Kit.TINTA, 0.4))), filas])
+			d.alignment = BoxContainer.ALIGNMENT_CENTER
+			d.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			b.add_child(d)
+			g.add_child(Kit.crece(b))
+		c.add_child(caja)
+
+
+func _estrellas_nivel(n: int, prendidas: Array) -> Control:
+	var p := Kit.panel()
+	var v := Kit.col(12)
+	var pide := Camino.objetivos(n)
+	for i in 3:
+		var t := Kit.parrafo(Camino.texto(pide[i]), 31, Kit.TINTA)
+		t.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		v.add_child(Kit.fila(16, [Kit.estrella(prendidas[i] > 0, 50), t]))
+	p.add_child(v)
+	return p
+
+
+func _ropa_camino(n: int) -> Dictionary:
+	return Juego.ropa_mia(Camino.capitulo(n).club, Partida.c.jugador if Partida.hay_carrera() else {peinado = "jopo"})
+
+
+func paso(n: int) -> void:
+	var cap := Camino.capitulo(n)
+	juego.cancha.armar(cap.cancha, cap.hora, cap.club.c1, cap.club.c2)
+	posar("espalda" if n % 2 else "quieto", _ropa_camino(n))
+	var c := hoja("", Callable(), 0.6)
+	c.add_child(Kit.texto("%s · nivel %d" % [cap.nombre, n + 1], 27, Kit.GRIS, true))
+	c.add_child(Kit.titulo(Camino.NIVELES[n][1], 54))
+	c.add_child(Kit.parrafo(Camino.NIVELES[n][2], 31, Kit.TINTA))
+	c.add_child(_estrellas_nivel(n, Partida.estrellas(n)))
+	pie([Kit.boton("Jugar", _ir_camino.bind(n), "fuerte", 40), Kit.boton("Niveles", ir.bind(camino), "claro")])
+
+
+func _ir_camino(n: int) -> void:
+	if pantalla:
+		pantalla.queue_free()
+		pantalla = null
+	actual = Callable()
+	_sin_modelo()
+	_poner_hud()
+	partido.arrancar_camino(n)
+	if not Sonido.sonando():
+		Sonido.ambiente(true, juego.cancha.nivel / 3.0)
+
+
+func fin_camino(r: Dictionary) -> void:
+	var n: int = r.nivel
+	var gol: bool = r.jugada.resultado == "gol"
+	var nuevas := 0
+	for i in 3:
+		nuevas += int(r.estrellas[i] > r.antes[i])
+	if nuevas:
+		Sonido.toca("logro")
+	posar("brazos" if gol else "quieto", _ropa_camino(n))
+	var c := hoja("", Callable(), 0.64)
+	var tiene := Partida.estrellas(n)
+	c.add_child(Kit.medio(Kit.titulo("¡Gol!" if gol else {atajada = "La atajó", palo = "¡Palo!", afuera = "Afuera", bloqueado = "La taparon", cortado = "Cortaron el pase", robada = "Te la sacaron"}.get(r.jugada.resultado, "Casi"), 72, Kit.CORAL if gol else Kit.TINTA)))
+	var dice := "%d km/h" % r.jugada.kmh if gol else "Probá de nuevo: los intentos no se gastan."
+	if nuevas:
+		dice += " · %d %s" % [nuevas, "estrella nueva" if nuevas == 1 else "estrellas nuevas"]
+	c.add_child(Kit.medio(Kit.texto(dice, 28, Kit.GRIS, true)))
+	c.add_child(_estrellas_nivel(n, tiene))
+	var ultimo := n + 1 >= Camino.NIVELES.size()
+	if ultimo and gol:
+		c.add_child(Kit.medio(Kit.parrafo("Del potrero a campeón del mundo. Juntaste %d de %d estrellas." % [Partida.total_estrellas(), Camino.NIVELES.size() * 3], 30, Kit.AZUL)))
+	var abajo := []
+	if tiene[0] and not ultimo:
+		abajo.append(Kit.boton("Siguiente nivel", ir.bind(paso.bind(n + 1)), "fuerte", 38))
+	abajo.append(Kit.boton("Otra vez", _ir_camino.bind(n), "azul" if tiene[0] else "fuerte", 34))
+	abajo.append(Kit.boton("Niveles", ir.bind(camino), "claro"))
+	pie(abajo)
+
+
 # --- Crear jugador ---
 
 func _crear() -> void:
-	_borrador = {nombre = _nombre_al_azar(), numero = 10, piel = 1, pelo = 0, club = 24 + randi() % 8}
+	_borrador = {nombre = _nombre_al_azar(), numero = 10, piel = 1, pelo = 0, peinado = "jopo", cara = 0, barba = 0, club = 24 + randi() % 8}
 	ir(crear)
 
 
@@ -296,9 +436,7 @@ func crear() -> void:
 		_pose = "espalda"
 		_posar_borrador()
 	c.add_child(_renglon("Número", [_cuadrado("−", suma.bind(-1)), Kit.medio(num), _cuadrado("+", suma.bind(1))]))
-	c.add_child(_renglon("Piel", _muestras(Partida.PIELES, "piel")))
-	c.add_child(_renglon("Pelo", _muestras(Partida.PELOS, "pelo")))
-	c.add_child(Kit.texto("Tu primer club, en la Liga Barrial", 28, Kit.GRIS, true))
+	c.add_child(Kit.texto("Tu primer club, en la Metropolitana", 28, Kit.GRIS, true))
 	var g := GridContainer.new()
 	g.columns = 4
 	g.add_theme_constant_override("h_separation", 10)
@@ -316,9 +454,12 @@ func crear() -> void:
 		g.add_child(Kit.crece(b))
 	c.add_child(g)
 	c.add_child(Kit.medio(Kit.texto(Partida.club_libre(_borrador.club).nombre, 30, Kit.TINTA, true)))
+	_rasgos(c, _borrador, crear, _posar_borrador)
 	pie([Kit.boton("Firmar", func():
 		var n: String = _borrador.nombre.strip_edges()
-		var j := {nombre = n if n != "" else "Zurdo", numero = _borrador.numero, piel = _borrador.piel, pelo = _borrador.pelo}
+		var j := _borrador.duplicate()
+		j.erase("club")
+		j.nombre = n if n != "" else "Zurdo"
 		Partida.empezar(j, _borrador.club)
 		_escenario()
 		ir(centro), "fuerte", 38)])
@@ -338,14 +479,46 @@ func _renglon(t: String, cosas: Array) -> Control:
 	return f
 
 
-func _muestras(colores: Array, clave: String) -> Array:
-	var out := []
-	for i in colores.size():
-		out.append(_muestra(colores[i], i == _borrador[clave], func():
-			_borrador[clave] = i
+## Piel, pelo, peinado, cara y barba. Sirve para crear y para cambiar después.
+func _rasgos(c: Control, quien: Dictionary, pantalla_: Callable, posar_: Callable) -> void:
+	for x: Array in [["Piel", Partida.PIELES, "piel"], ["Pelo", Partida.PELOS, "pelo"]]:
+		var botones := []
+		for i in x[1].size():
+			botones.append(_muestra(x[1][i], i == quien.get(x[2], 0), func():
+				quien[x[2]] = i
+				_pose = "quieto"
+				ir(pantalla_)))
+		c.add_child(_renglon(x[0], botones))
+	var cortes: Array = Figura.PEINADOS.keys()
+	for x: Array in [
+		["Peinado", "peinado", cortes, Figura.PEINADOS.values()],
+		["Cara", "cara", range(Figura.CARAS), range(Figura.CARAS).map(func(i): return "Cara %d" % (i + 1))],
+		["Barba", "barba", range(Figura.BARBAS.size()), Figura.BARBAS],
+	]:
+		var va: int = maxi(0, x[2].find(quien.get(x[1], "corto" if x[1] == "peinado" else 0)))
+		var l := Kit.medio(Kit.texto(x[3][va], 27, Kit.TINTA, true))
+		l.custom_minimum_size.x = 210
+		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		# Una lista de un elemento: las lambdas de GDScript copian los enteros.
+		var lugar := [va]
+		var mueve := func(d: int):
+			lugar[0] = wrapi(lugar[0] + d, 0, x[2].size())
+			quien[x[1]] = x[2][lugar[0]]
+			l.text = x[3][lugar[0]]
 			_pose = "quieto"
-			ir(crear)))
-	return out
+			posar_.call()
+		c.add_child(_renglon(x[0], [_cuadrado("‹", mueve.bind(-1)), l, _cuadrado("›", mueve.bind(1))]))
+
+
+func aspecto() -> void:
+	var j: Dictionary = Partida.c.jugador
+	var viste := func(): posar("quieto", Juego.ropa_mia(Partida.club(), j))
+	viste.call()
+	var c := hoja("Tu aspecto", func():
+		Partida.guardar()
+		_escenario()
+		ir(jugador), 0.6)
+	_rasgos(c, j, aspecto, viste)
 
 
 func _muestra(hex: String, puesta: bool, cb: Callable) -> Button:
@@ -413,7 +586,7 @@ func tabla() -> void:
 		_tab_div = mia
 	var tabs := Kit.fila(8)
 	for i in 4:
-		var b := Kit.boton(Liga.DIVISIONES[i].replace("Liga ", ""), func():
+		var b := Kit.boton(Liga.DIVISIONES[i].replace("politana", ""), func():
 			_tab_div = i
 			ir(tabla), "azul" if i == _tab_div else "claro", 25)
 		tabs.add_child(Kit.crece(b))
@@ -540,6 +713,7 @@ func jugador() -> void:
 		mas.disabled = j.puntos < 1 or j.at[k] >= 99
 		f.add_child(mas)
 		c.add_child(f)
+	c.add_child(Kit.boton("Cambiar aspecto", ir.bind(aspecto), "claro", 28))
 	var s: Dictionary = Partida.c.stats
 	var t: Dictionary = Partida.c.total
 	c.add_child(Kit.titulo("Números", 36, Kit.AZUL))
@@ -676,7 +850,9 @@ const PALETA := ["ffffff", "17181c", "8a93a3", "d7263d", "8e1b2c", "ff7a1a", "ff
 
 func editar(id: int) -> void:
 	var club: Dictionary = Partida.d.clubes[id]
-	posar("espalda", {c1 = club.c1, c2 = club.c2, dibujo = club.dibujo, piel = Partida.PIELES[1], pelo = Partida.PELOS[0], numero = 10})
+	var maniqui := {piel = Partida.PIELES[1], pelo = Partida.PELOS[0], numero = 10}
+	maniqui.merge(Juego.ropa(club))
+	posar("espalda", maniqui)
 	var c := hoja("Editar club", func():
 		Partida.guardar()
 		ir(clubes), 0.64)
@@ -706,16 +882,37 @@ func editar(id: int) -> void:
 		for hex: String in PALETA:
 			g.add_child(_muestra(hex, club[k] == hex, func():
 				club[k] = hex
+				for x in Liga.EXTRAS:
+					club.erase(x)
 				ir(editar.bind(id))))
 		c.add_child(g)
 	c.add_child(Kit.texto("Dibujo", 28, Kit.TINTA, true))
-	var f := Kit.fila(8)
-	var nombres := ["Liso", "Bastón", "Banda", "Mitad", "Aros"]
-	for i in 5:
+	var f := GridContainer.new()
+	f.columns = 3
+	f.add_theme_constant_override("h_separation", 8)
+	f.add_theme_constant_override("v_separation", 8)
+	var nombres := ["Lisa", "Bastones", "Banda cruzada", "Mitades", "Aros", "Franja", "Uve", "Franja al medio", "Rayas finas", "Mangas", "Cuartos", "Hombros"]
+	for i in nombres.size():
 		f.add_child(Kit.crece(Kit.boton(nombres[i], func():
 			club.dibujo = i
 			ir(editar.bind(id)), "azul" if club.dibujo == i else "claro", 25)))
 	c.add_child(f)
+	c.add_child(Kit.titulo("Traer otro club", 36, Kit.AZUL))
+	c.add_child(Kit.parrafo("Reemplaza a este con sus colores. La fuerza y la división quedan igual."))
+	var estan: Array = Partida.d.clubes.map(func(x): return x.nombre)
+	for fila: Array in Liga.SUPLENTES + Liga.CLUBES:
+		if fila[0] in estan:
+			continue
+		var muestra := {}
+		Liga.pintar(muestra, fila)
+		var b := Kit.boton("", func():
+			Liga.pintar(club, fila)
+			ir(editar.bind(id)), "claro")
+		var r := Kit.fila(16, [Kit.escudo(muestra, 56), Kit.texto(fila[0], 30, Kit.TINTA, true)])
+		r.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		r.offset_left = 18
+		b.add_child(r)
+		c.add_child(b)
 
 
 func ajustes(volver: Callable) -> void:
@@ -823,7 +1020,7 @@ func _ir_practica() -> void:
 	_sin_modelo()
 	_escenario()
 	_poner_hud()
-	Sonido.ambiente(true)
+	Sonido.ambiente(true, juego.cancha.nivel / 3.0)
 	partido.arrancar_practica()
 
 
@@ -835,7 +1032,7 @@ func _ir_partido() -> void:
 	_sin_modelo()
 	partido.arrancar_carrera()
 	_poner_hud()
-	Sonido.ambiente(true)
+	Sonido.ambiente(true, juego.cancha.nivel / 3.0)
 	juego.camara.transform = Transform3D(Basis(), Vector3(0, 7, 34)).looking_at(Vector3(0, 3, 0))
 	juego.camara.fov = 45
 	partido.tramo()
@@ -849,6 +1046,10 @@ func _poner_hud() -> void:
 		var era := partido.modo
 		partido.abandonar()
 		_sacar_hud()
+		if era == "camino":
+			Sonido.ambiente(false)
+			ir(camino)
+			return
 		ir(centro if era == "carrera" else titulo))
 	raiz.add_child(hud)
 
@@ -864,7 +1065,9 @@ func _resumen(r: Dictionary) -> void:
 	_sacar_hud()
 	juego.estado = Juego.NADA
 	juego.limpiar()
-	if r.modo == "practica":
+	if r.modo == "camino":
+		ir(fin_camino.bind(r))
+	elif r.modo == "practica":
 		ir(fin_practica.bind(r))
 	else:
 		ir(fin_partido.bind(r))
@@ -969,11 +1172,12 @@ func _espiar() -> void:
 		o.amigos = juego.gente.map(func(g):
 			var q := juego.camara.unproject_position(g.pos + Vector3(0, 0.9, 0))
 			return [q.x, q.y])
+	o.canto = Sonido.cantando
 	o.botones = {}
 	for b: Button in raiz.find_children("*", "Button", true, false):
 		if b.is_visible_in_tree() and not b.is_queued_for_deletion():
 			var r := b.get_global_rect().get_center()
-			var clave := b.text
+			var clave := b.text if b.text != "" or not String(b.name).begins_with("nivel") else String(b.name)
 			while o.botones.has(clave):
 				clave += "+"
 			o.botones[clave] = [r.x, r.y]

@@ -27,7 +27,10 @@ var _sombra := MeshInstance3D.new()
 var _estela := MultiMeshInstance3D.new()
 var dueno := 0
 var ultimo_pase := -1
-var pases := 0
+var pases := 0 ## pases y corridas que salieron bien en esta jugada
+var corridas := 0
+var toques_pase := 0
+var at_fijo := {} ## atributos del nivel en El Camino; vacío = los de la carrera
 var azar := RandomNumberGenerator.new()
 
 var reloj := 0.0
@@ -184,14 +187,21 @@ static func alternativa(mio: Dictionary, otro: Dictionary) -> Dictionary:
 	if Vector3(a.r - b.r, a.g - b.g, a.b - b.b).length() > 0.45:
 		return otro
 	var out := otro.duplicate()
+	for k in Liga.EXTRAS:
+		out.erase(k)
 	var c := Color(otro.c2)
 	if Vector3(a.r - c.r, a.g - c.g, a.b - c.b).length() > 0.45:
 		out.c1 = otro.c2
 		out.c2 = otro.c1
 	else:
+		out.dibujo = 0
 		out.c1 = "f4f4f0" if a.get_luminance() < 0.5 else "20222a"
 		out.c2 = otro.c1
 	return out
+
+
+func atributos() -> Dictionary:
+	return Partida.atributos() if at_fijo.is_empty() else at_fijo
 
 
 func limpiar() -> void:
@@ -210,6 +220,10 @@ func preparar(s: Dictionary) -> void:
 	dueno = 0
 	ultimo_pase = -1
 	pases = 0
+	corridas = 0
+	toques_pase = 0
+	if s.has("semilla"):
+		azar.seed = s.semilla
 	cancha.red_quieta()
 	pelota.position = s.pelota
 	_pelota_malla.quaternion = Quaternion.from_euler(Vector3(0.4, 0.7, 0.2))
@@ -362,7 +376,7 @@ func clasificar(fin: Vector2) -> Dictionary:
 		var g := o + dir * (-o.y / dir.y)
 		if sit.tipo in ["jugada", "mano"] and g.z > 3.0:
 			var d := g.distance_to(Vector3(pelota.position.x, 0, pelota.position.z))
-			var tope := Jugada.alcance_conduccion(Partida.atributos())
+			var tope := Jugada.alcance_conduccion(atributos())
 			if d < tope + 2.5 and g.z < pelota.position.z + 1.0 and pases < 5:
 				var p := Vector3(pelota.position.x, 0, pelota.position.z)
 				return {que = "conducir", destino = p + (g - p).limit_length(tope)}
@@ -384,7 +398,7 @@ func _previa() -> void:
 	var que := clasificar(_puntos[-1])
 	var guia := PackedVector2Array()
 	if que.que == "remate" and Partida.mejora("m_ojo") and trazo.valido:
-		var at := Partida.atributos()
+		var at := atributos()
 		var b := Jugada.lanzar(pelota.position, que.destino, trazo, at)
 		for i in 300:
 			Vuelo.paso(b)
@@ -412,7 +426,7 @@ func _soltar() -> void:
 
 func jugar(que: Dictionary, trazo: Dictionary) -> void:
 	pista.emit("")
-	var at := Partida.atributos()
+	var at := atributos()
 	match que.que:
 		"remate":
 			var datos: Dictionary = sit.arquero.duplicate()
@@ -426,6 +440,7 @@ func jugar(que: Dictionary, trazo: Dictionary) -> void:
 		"conducir":
 			acc = Jugada.conducir(pelota.position, que.destino, at, rivales)
 	acc.que = que.que
+	acc.curva = trazo.curva
 	acc.desde = pelota.position
 	acc.pateador = gente[dueno].pos
 	acc.arranque = {remate = Jugada.IMPULSO, pase = 0.36, conducir = 0.16}[que.que]
@@ -457,7 +472,7 @@ func _armar_avisos() -> Array:
 			for k in acc.toques:
 				var cuando: float = i + acc.t_final * k / acc.toques
 				if acc.corta < 0 or k == 0:
-					out.append([cuando, "toque", 1.0 + 0.1 * (k % 2)])
+					out.append([cuando, "control", 1.0 + 0.1 * (k % 2)])
 		if acc.corta >= 0:
 			out.append([i + acc.t_final, "uh", 1.1])
 		return out
@@ -486,6 +501,7 @@ func _armar_avisos() -> Array:
 
 func _process(dt: float) -> void:
 	_t += dt
+	cancha.aliento = Sonido.aliento
 	dt = minf(dt, 0.1)
 	if pausa or estado == NADA:
 		if estado == NADA:
@@ -509,6 +525,7 @@ func _process(dt: float) -> void:
 					_golpe = 0.4 + 0.6 * acc.fuerza
 				if a[1] == "gol":
 					cancha.euforia(1.4)
+					Sonido.callar(4.0)
 					_anunciar()
 			if reloj >= acc.arranque + acc.t_final:
 				if not acc.get("dicho", false) and acc.get("resultado") != "gol":
@@ -567,8 +584,10 @@ func _cerrar_accion() -> void:
 	if acc.que == "pase":
 		ultimo_pase = dueno
 		dueno = acc.a
+		toques_pase += 1
 	else:
 		ultimo_pase = -1
+		corridas += 1
 	_mover_a = (gente + rivales).map(func(g): return g.fig.position)
 	var amigos := gente.map(func(g): return g.pos)
 	Jugada.reacomodar(pelota.position, amigos, rivales, dueno, sit.dificultad, azar)
@@ -604,7 +623,7 @@ func _acomodar(u: float) -> void:
 	camara.fov = lerpf(_fov_a, _fov_b, e)
 	_pone_pelota(pelota.position)
 	if u >= 1.0:
-		if Jugada.presion(pelota.position, rivales) < lerpf(1.35, 0.8, Partida.atributos().gambeta / 99.0):
+		if Jugada.presion(pelota.position, rivales) < lerpf(1.35, 0.8, atributos().gambeta / 99.0):
 			acc = {resultado = "robada", que = "marca", camino = PackedVector3Array(), t_final = 0.0, arranque = 0.0}
 			Sonido.toca("uh", 1.1)
 			_anunciar()
@@ -872,7 +891,7 @@ func _despues_del_festejo() -> void:
 		_fin()
 		return
 	reloj = maxf(0.0, acc.arranque - 0.3)
-	_angulo_rep = azar.randi() % 3
+	_angulo_rep = randi() % 3
 	_avisos = _armar_avisos()
 	estado = REPETICION
 	aviso.emit("REPETICIÓN", "rep")
@@ -881,4 +900,4 @@ func _despues_del_festejo() -> void:
 func _fin() -> void:
 	estado = NADA
 	_estela.visible = false
-	terminada.emit({resultado = acc.resultado, mio = dueno == 0, asistencia = acc.resultado == "gol" and dueno != 0 and ultimo_pase == 0})
+	terminada.emit({acc = acc, resultado = acc.resultado, mio = dueno == 0, asistencia = acc.resultado == "gol" and dueno != 0 and ultimo_pase == 0})

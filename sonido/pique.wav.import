@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://c0bam31j2vmcn"
-path="res://.godot/imported/ambiente.wav-5a41a056320bcb749c624d9c05f95b4f.sample"
+uid="uid://dwn72ynvn6jbl"
+path="res://.godot/imported/pique.wav-9309e79b7bfb972ddfb112160017c29e.sample"
 
 [deps]
 
-source_file="res://sonido/ambiente.wav"
-dest_files=["res://.godot/imported/ambiente.wav-5a41a056320bcb749c624d9c05f95b4f.sample"]
+source_file="res://sonido/pique.wav"
+dest_files=["res://.godot/imported/pique.wav-9309e79b7bfb972ddfb112160017c29e.sample"]
 
 [params]
 

@@ -61,7 +61,7 @@ func _luz(hora: int) -> void:
 	var h: Array = HORAS[hora]
 	var e := Environment.new()
 	var cielo := ShaderMaterial.new()
-	cielo.shader = preload("res://escena/sombreado/cielo.gdshader")
+	cielo.shader = _segun_calidad(preload("res://escena/sombreado/cielo.gdshader"))
 	for i in 4:
 		cielo.set_shader_parameter(["alto", "bajo", "nube", "sombra"][i], Color(h[i]))
 	cielo.set_shader_parameter("cubierto", h[9])
@@ -102,7 +102,7 @@ var _noche := false
 
 func _pasto() -> void:
 	var m := ShaderMaterial.new()
-	m.shader = preload("res://escena/sombreado/pasto.gdshader")
+	m.shader = _segun_calidad(preload("res://escena/sombreado/pasto.gdshader"))
 	m.set_shader_parameter("mata", preload("res://arte/pasto.png"))
 	var tonos: Array = [["66793a", "586b32"], ["547a38", "446a2f"], ["47783a", "376431"], ["40773c", "2d5f32"]][nivel]
 	m.set_shader_parameter("claro", Color(tonos[0]))
@@ -337,6 +337,21 @@ func _tribunas(c1: String, c2: String, publico: float, azar: RandomNumberGenerat
 				if _noche:
 					var halo := _malla(QuadMesh.new(), _resplandor(), foco.position + Vector3(0, 0, signf(-z) * -0.8))
 					halo.mesh.size = Vector2(26, 26)
+
+
+static var _livianos := {}
+
+
+## En "Livianos" los shaders grandes leen menos texturas.
+func _segun_calidad(s: Shader) -> Shader:
+	if sombras:
+		return s
+	if not _livianos.has(s):
+		var otro := Shader.new()
+		var corte := s.code.find(";") + 1
+		otro.code = s.code.left(corte) + "\n#define LIVIANO\n" + s.code.substr(corte)
+		_livianos[s] = otro
+	return _livianos[s]
 
 
 func _resplandor() -> Material:

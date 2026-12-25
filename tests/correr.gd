@@ -20,6 +20,8 @@ func _init() -> void:
 	_liga()
 	_carrera()
 	_guardado()
+	_clubes()
+	_camino()
 	print("%d pruebas, %d fallas" % [hechos, fallos])
 	quit(1 if fallos else 0)
 
@@ -300,3 +302,56 @@ func _guardado() -> void:
 	DirAccess.remove_absolute("user://otra.json")
 	for x in [p, q, r]:
 		x.free()
+
+
+func _clubes() -> void:
+	var nombres := {}
+	for f: Array in Liga.CLUBES + Liga.SUPLENTES:
+		nombres[f[0]] = 1
+		ok(f[1].length() == 3 and f[4] in range(12), "fila bien armada: " + f[0])
+		ok(Color.html_is_valid(f[2]) and Color.html_is_valid(f[3]), "colores válidos: " + f[0])
+	ok(Liga.CLUBES.size() == 39 and nombres.size() == 39 + Liga.SUPLENTES.size(), "39 clubes y ninguno repetido")
+	# Una partida de la versión anterior: recibe los clubes reales y respeta el que se editó.
+	var p := _partida("user://vieja.json")
+	p.empezar({nombre = "Viejo", numero = 7, piel = 0, pelo = 0}, 24)
+	for i in 39:
+		Liga.pintar(p.d.clubes[i], Liga.INVENTADOS[i])
+		p.d.clubes[i].fuerza = 40 + i
+	p.d.clubes[3].nombre = "Mi Club"
+	p.d.erase("equipos")
+	p.d.erase("camino")
+	p.guardar()
+	var q := _partida("user://vieja.json")
+	ok(q.cargar(), "carga una partida vieja")
+	ok(q.d.clubes[0].nombre == "Boca Juniors" and q.d.clubes[0].fuerza == 40, "recibe los clubes reales y conserva la fuerza")
+	ok(q.d.clubes[3].nombre == "Mi Club" and q.d.clubes[3].c1 == "f7f7f7", "no pisa un club editado")
+	ok(q.c.jugador.nombre == "Viejo" and q.d.equipos == 2 and q.d.camino == {}, "conserva la carrera")
+	q.d.clubes[0].nombre = "Otro"
+	q.guardar()
+	ok(p.cargar() and p.d.clubes[0].nombre == "Otro", "actualiza una sola vez")
+	DirAccess.remove_absolute("user://vieja.json")
+	p.free()
+	q.free()
+
+
+func _camino() -> void:
+	var p := _partida("user://camino.json")
+	ok(p.nivel_abierto(0) and not p.nivel_abierto(1), "arranca con un nivel abierto")
+	p.anotar_estrellas(0, [0, 0, 0])
+	ok(p.d.camino.is_empty(), "sin gol no anota nada")
+	p.anotar_estrellas(0, [1, 0, 1])
+	p.anotar_estrellas(0, [1, 1, 0])
+	ok(p.estrellas(0) == [1, 1, 1] and p.nivel_abierto(1) and p.total_estrellas() == 3, "junta estrellas de varios intentos y abre el que sigue")
+	var q := _partida("user://camino.json")
+	ok(q.cargar() and q.estrellas(0) == [1, 1, 1], "guarda las estrellas")
+	var j := {resultado = "gol", mio = true, pases = 0, corridas = 0, curva = -0.5, kmh = 90, x = -3.0, y = 1.8, palo = false}
+	ok(Camino.cumple(["comba", 0.4], j) and Camino.cumple(["angulo", 0], j) and Camino.cumple(["lado", -1], j) and Camino.cumple(["primera", 0], j), "reconoce objetivos cumplidos")
+	ok(not Camino.cumple(["fuerte", 95], j) and not Camino.cumple(["ras", 0], j) and not Camino.cumple(["mio", 0], j) and not Camino.cumple(["palo", 0], j), "reconoce los que faltan")
+	for n in Camino.NIVELES.size():
+		var s := Camino.situacion(n)
+		ok(Camino.capitulo(n).has("club") and s.pelota.z > 10.0, "nivel %d armado" % (n + 1))
+		for o in Camino.objetivos(n):
+			ok(Camino.texto(o) != "", "objetivo con texto en el nivel %d" % (n + 1))
+	DirAccess.remove_absolute("user://camino.json")
+	p.free()
+	q.free()

@@ -1,0 +1,191 @@
+#!/usr/bin/env python3
+"""La hinchada, desde cero: letras y melodías propias cantadas por un coro sintetizado.
+
+Cada voz suma armónicos con la forma de las vocales (formantes), entra un poco tarde,
+desafina un poco y respira. Encima van bombo, platillo y palmas, y todo pasa por el eco del estadio.
+Necesita numpy y ffmpeg.   python3 herramientas/canticos.py
+"""
+import os, subprocess, sys
+from concurrent.futures import ProcessPoolExecutor
+import numpy as np
+R = 32000; C = 160  # muestras por segundo y por paso de control
+D = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "sonido")
+VOCAL = dict(a=(780, 1280, 2600, 1.0), e=(500, 1820, 2560, .9), i=(320, 2150, 2900, .72), o=(510, 900, 2500, .95), u=(350, 760, 2400, .72))
+NASAL = dict(m=(260, 1050, 2200, .32), n=(270, 1500, 2500, .34), l=(360, 1250, 2600, .5), r=(450, 1300, 2300, .4), b=(260, 900, 2300, .1), d=(280, 1600, 2600, .1), g=(280, 1400, 2300, .1), y=(300, 2000, 2700, .45), v=(280, 900, 2300, .14))
+RUIDO = dict(s=(5200, .05), t=(3800, .035), k=(2200, .04), p=(1300, .035), j=(1900, .05), f=(4200, .035), c=(3400, .06))
+
+# (sílaba, semitonos sobre la tónica, tiempos). "_" es silencio. Letras y melodías hechas para el juego.
+CANTOS = {
+    "marcha": dict(bpm=132, tonica=147, compas=32, notas=[
+        ("va", 7, 1), ("mos", 7, .5), ("los", 9, .5), ("del", 7, 1), ("ba", 4, 1), ("rrio", 2, 1.5), ("_", 0, .5), ("ke", 0, 1), ("oy", 2, 1),
+        ("te", 4, .5), ("ben", 4, .5), ("go", 5, 1), ("a", 4, .5), ("len", 2, .5), ("tar", 4, 2), ("_", 0, 1), ("kon", 4, 1), ("el", 5, 1),
+        ("bom", 7, 1), ("boy", 7, .5), ("la", 9, .5), ("ban", 11, 1), ("de", 9, 1), ("ra", 7, 1.5), ("_", 0, .5), ("no", 5, 1), ("pa", 4, .5), ("ra", 5, .5),
+        ("mos", 4, 1), ("de", 2, 1), ("kan", -1, .5), ("tar", 0, 2.5), ("_", 0, 1)], bombo="x...x...x...x.x.", palmas="..x...x...x...x."),
+    "saltando": dict(bpm=148, tonica=165, compas=32, notas=[
+        ("o", 0, 1), ("o", 4, 1), ("o", 5, 1), ("o", 7, 2), ("o", 5, 1), ("o", 4, 1), ("_", 0, 1),
+        ("o", 2, 1), ("o", 5, 1), ("o", 4, 1), ("o", 2, 2), ("o", 0, 1), ("o", -3, 1), ("_", 0, 1),
+        ("o", 0, 1), ("o", 4, 1), ("o", 7, 1), ("o", 9, 2), ("o", 7, 1), ("o", 5, 1), ("_", 0, 1),
+        ("ga", 5, .5), ("na", 5, .5), ("mos", 4, 1), ("to", 2, .5), ("dos", 2, .5), ("jun", 4, 1), ("tos", 0, 2), ("_", 0, 1)], bombo="x.x.x.x.x.x.x.xx", palmas="x.x.x.x.x.x.x.x."),
+    "querer": dict(bpm=104, tonica=139, compas=32, notas=[
+        ("en", 0, .5), ("la", 2, .5), ("llu", 4, 1.5), ("biay", 4, .5), ("kon", 2, .5), ("el", 4, .5), ("sol", 7, 3), ("_", 0, 1),
+        ("siem", 9, 1), ("preal", 7, .5), ("la", 5, .5), ("do", 4, 1.5), ("de", 2, .5), ("tua", 4, 1), ("mor", 2, 2), ("_", 0, 1),
+        ("no", 0, .5), ("me", 2, .5), ("pi", 4, 1.5), ("das", 4, .5), ("ke", 5, .5), ("me", 7, .5), ("ba", 9, 1.5), ("ya", 7, 1.5), ("_", 0, 1),
+        ("ke_a", 5, .5), ("ki", 4, .5), ("na", 2, 1), ("si", 4, 1), ("yo", 2, .5), ("a", -1, .5), ("ki", 0, 2.5), ("_", 0, 1.5)], bombo="x.....x.x.......", palmas=""),
+    "dale": dict(bpm=126, tonica=175, compas=16, grito=True, notas=[
+        ("da", 5, .5), ("le", 5, .5), ("da", 5, .5), ("le", 5, .5), ("_", 0, 2), ("da", 5, .5), ("le", 5, .5), ("da", 7, .5), ("le", 4, .5), ("_", 0, 2),
+        ("da", 5, .5), ("le", 5, .5), ("da", 5, .5), ("le", 5, .5), ("_", 0, 2), ("ke", 4, .5), ("se", 5, .5), ("bie", 7, 1), ("ne", 5, .5), ("el", 4, .5), ("gol", 0, 1)],
+        bombo="x...x...x.x.x...", palmas="........x.x.xxx."),
+}
+
+def pulso(x, n):
+    f = np.fft.rfft(x, n); return f
+
+def partir(s):
+    """'ban' -> consonantes de entrada, vocales, cola."""
+    s = s.replace("_", "").replace("ch", "c").replace("ll", "y").replace("rr", "r")
+    i = 0
+    while i < len(s) and s[i] not in VOCAL: i += 1
+    j = i
+    while j < len(s) and s[j] in VOCAL: j += 1
+    return s[:i], s[i:j], s[j:]
+
+def partitura(canto):
+    """Por cada paso de control: nota, formantes, volumen y ruido de consonantes."""
+    seg = 60 / canto["bpm"]; total = canto["compas"] * seg
+    n = int(round(total * R / C)); nota = np.full(n, np.nan); F = np.zeros((n, 4)); S = np.zeros((n, 2)); t0 = 0.
+    F[:, :3] = VOCAL["a"][:3]
+    pas = lambda s: int(round(s * R / C))
+    for sil, st, tiempos in canto["notas"]:
+        a, b = pas(t0 * seg), min(n, pas((t0 + tiempos) * seg)); t0 += tiempos
+        if sil == "_": continue
+        ent, voc, cola = partir(sil); nota[a:b] = st
+        if canto.get("grito"): b = a + int((b - a) * .82)
+        k = a
+        for c in ent:
+            l = pas(.055)
+            if c in RUIDO: S[k:k + l] = (RUIDO[c][0], RUIDO[c][1]); F[k:k + l, 3] = .02
+            else: F[k:k + l] = NASAL[c]
+            k += l
+        fin = b - (pas(.07) if cola else pas(.018))
+        for q, x in enumerate(voc):
+            u = k + (fin - k) * q // len(voc); w = k + (fin - k) * (q + 1) // len(voc)
+            if len(voc) > 1 and q == 0: w = k + int((fin - k) * .38)
+            if len(voc) > 1 and q == 1: u = k + int((fin - k) * .38)
+            F[u:w] = VOCAL[x]
+        for c in cola[:1]:
+            if c in RUIDO: S[fin:b] = (RUIDO[c][0], RUIDO[c][1]); F[fin:b, 3] = .03
+            else: F[fin:b] = NASAL[c]
+    # Las notas mudas siguen a la anterior.
+    ult = 0.
+    for i in range(n):
+        if np.isnan(nota[i]): nota[i] = ult
+        else: ult = nota[i]
+    return nota, F, S, n
+
+def liso(x, k):
+    """Suaviza en ronda, para que el final empalme con el principio."""
+    v = np.hanning(k + 2)[1:-1]; v /= v.sum()
+    p = np.concatenate([x[-k:], x, x[:k]]); return np.convolve(p, v, "same")[k:-k]
+
+def voz(nota, F, S, tonica, r, mujer, grito):
+    n = len(nota); N = n * C
+    tarde = int(abs(r.normal(0, .032)) * R / C)
+    nota, F, S = np.roll(nota, tarde), np.roll(F, tarde, 0), np.roll(S, tarde, 0)
+    st = liso(nota, 9) + liso(r.normal(0, 1, n), 60) * .9 + r.normal(0, .16) + .12 * np.sin(np.arange(n) * C / R * 2 * np.pi * r.uniform(4.6, 6) + r.uniform(0, 6))
+    if grito: st = st + r.normal(0, .8)
+    f0 = tonica * 2 ** (st / 12) * (2 if mujer else 1)
+    esc = r.uniform(1.1, 1.2) if mujer else r.uniform(.93, 1.07)
+    form = np.stack([liso(F[:, i], 7) for i in range(3)], 1) * esc
+    vol = liso(F[:, 3], 5) * (1 + .25 * liso(r.normal(0, 1, n), 40) * 6)
+    f0s = np.interp(np.arange(N) / C, np.arange(n), f0); fase = 2 * np.pi * np.cumsum(f0s) / R + r.uniform(0, 6)
+    out = np.zeros(N, np.float32); tilt = r.uniform(.45, .75) if grito else r.uniform(.6, .95)
+    for h in range(1, int(4600 / f0.mean()) + 1):
+        f = f0 * h
+        g = sum(a / (1 + ((f - form[:, i]) / b) ** 2) for i, (a, b) in enumerate([(1, 95), (.62, 130), (.34, 210)])) + .02
+        a = np.interp(np.arange(N) / C, np.arange(n), vol * g * h ** -tilt)
+        out += (a * np.sin(fase * h)).astype(np.float32)
+    # Consonantes sopladas.
+    ru = r.standard_normal(N); sa = np.interp(np.arange(N) / C, np.arange(n), liso(S[:, 1], 3))
+    if S[:, 1].max() > 0:
+        fr = np.fft.rfft(ru); q = np.fft.rfftfreq(N, 1 / R); fr *= np.exp(-((q - 3600) / 1900) ** 2); ru = np.fft.irfft(fr, N); out += (ru / ru.std() * sa * .9).astype(np.float32)
+    pan = r.uniform(.15, .85); return np.stack([out * np.cos(pan * np.pi / 2), out * np.sin(pan * np.pi / 2)]) * r.uniform(.6, 1.2)
+
+def eco(n, seg, r, brillo=2600):
+    t = np.arange(int(seg * R)) / R; x = r.standard_normal((2, len(t))) * np.exp(-t * 6.9 / seg)
+    f = np.fft.rfft(x); q = np.fft.rfftfreq(len(t), 1 / R); x = np.fft.irfft(f / (1 + (q / brillo) ** 2), len(t)); x /= np.sqrt((x ** 2).sum(1, keepdims=True))
+    y = np.zeros((2, n));
+    for i in range(0, len(t), n): p = x[:, i:i + n]; y[:, :p.shape[1]] += p  # la cola da la vuelta
+    return y
+
+def ronda(x, imp): return np.fft.irfft(np.fft.rfft(x) * np.fft.rfft(imp), x.shape[-1])
+
+def bombo(r):
+    t = np.arange(int(.5 * R)) / R
+    return np.sin(2 * np.pi * (58 * t + 5.5 * (1 - np.exp(-t * 26)))) * np.exp(-t * 9) + .22 * r.standard_normal(len(t)) * np.exp(-t * 60)
+def platillo(r):
+    t = np.arange(int(.35 * R)) / R; f = np.fft.rfft(r.standard_normal(len(t))); q = np.fft.rfftfreq(len(t), 1 / R); x = np.fft.irfft(f * (q > 5200), len(t)); return x / x.std() * np.exp(-t * 14) * .2
+def palma(r):
+    t = np.arange(int(.09 * R)) / R; f = np.fft.rfft(r.standard_normal(len(t))); q = np.fft.rfftfreq(len(t), 1 / R); fc = r.uniform(1000, 2100); x = np.fft.irfft(f * np.exp(-((q - fc) / 700) ** 2), len(t)); return x / x.std() * np.exp(-t * 62)
+
+def guardar(nombre, x, pico, q=4):
+    x = np.tanh(x / np.abs(x).max() * 1.6); x = x / np.abs(x).max() * pico
+    d = (x.T * 32767).astype("<i2").tobytes()
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "s16le", "-ar", str(R), "-ac", "2", "-i", "-", "-c:a", "libvorbis", "-q:a", str(q), "-map_metadata", "-1", "-fflags", "+bitexact", "-flags:a", "+bitexact", os.path.join(D, nombre + ".ogg")], input=d, check=True)
+    print(nombre, "%.1f s" % (x.shape[1] / R), flush=True)
+
+def canto(nombre):
+    c = CANTOS[nombre]; r = np.random.default_rng(sum(map(ord, nombre))); nota, F, S, n = partitura(c); N = n * C
+    coro = np.zeros((2, N))
+    for i in range(40): coro += voz(nota, F, S, c["tonica"], r, i % 5 == 4, c.get("grito", False))
+    coro /= coro.std()
+    perc = np.zeros((2, N)); paso = 60 / c["bpm"] / 4 * R
+    for k in range(c["compas"] * 4):
+        def pon(x, g, d=0):
+            i = (int(k * paso + d * R) + np.arange(x.shape[-1])) % N; np.add.at(perc[0], i, x * g * r.uniform(.8, 1)); np.add.at(perc[1], i, x * g * r.uniform(.8, 1))
+        if c["bombo"] and c["bombo"][k % 16] == "x": pon(bombo(r), 2.6); pon(platillo(r), .8)
+        if c["palmas"] and c["palmas"][k % 16] == "x":
+            for _ in range(26): pon(palma(r), r.uniform(.05, .2), abs(r.normal(0, .017)))
+    # Murmullo de fondo.
+    f = np.fft.rfft(r.standard_normal((2, N))); q = np.fft.rfftfreq(N, 1 / R); mur = np.fft.irfft(f * np.exp(-((np.log2(np.maximum(q, 1)) - np.log2(650)) / 1.2) ** 2), N); mur /= mur.std()
+    seco = coro + perc * .9; x = seco * .5 + ronda(seco, eco(N, 1.7, r)) * .85 + mur * .16
+    guardar("canto_" + nombre, x, .8)
+
+def suelto(cual):
+    """Gritos sin compás: el gol, el uh y el aplauso."""
+    r = np.random.default_rng(len(cual) * 31); dur = dict(gol=5.2, uh=2.0, bronca=2.2, aplauso=3.4)[cual]; n = int(dur * R / C); N = n * C; x = np.zeros((2, N))
+    t = np.arange(n) * C / R
+    if cual == "aplauso":
+        for _ in range(900):
+            k = int(r.beta(1.4, 2.6) * (N - 4000)); p = palma(r); x[:, k:k + len(p)] += p * r.uniform(.1, .5) * r.uniform(.5, 1, (2, 1))
+        cant, voc, pit = 10, "e", 190
+    else: cant, voc, pit = dict(gol=(64, "o", 285), uh=(44, "u", 245), bronca=(40, "e", 170))[cual]
+    for i in range(cant):
+        ini = abs(r.normal(0, dict(gol=.16, uh=.09, bronca=.25, aplauso=.6)[cual])); l = dict(gol=r.uniform(1.6, 4.0), uh=r.uniform(.6, 1.1), bronca=r.uniform(.6, 1.4), aplauso=r.uniform(.5, 1.2))[cual]
+        u = t - ini; env = np.clip(u / .07, 0, 1) * np.clip((l - u) / (l * .45), 0, 1); F = np.tile(np.array(VOCAL[voc], float), (n, 1)); F[:, 3] = env
+        if cual == "gol":
+            F[(u > 0) & (u < .05)] = NASAL["g"]; F[u > l * .93, :3] = NASAL["l"][:3]
+            st = 3 * np.clip(u / .35, 0, 1) - 2.2 * np.clip((u - l * .6) / (l * .4), 0, 1)
+        elif cual == "uh": st = 2.5 * np.clip(u / .15, 0, 1) - 6 * np.clip(u / l, 0, 1) ** 1.3
+        else: st = -2 * np.clip(u / l, 0, 1)
+        v = voz(st + r.normal(0, 2.4), F, np.zeros((n, 2)), pit, r, i % 5 == 4, True); x += v
+    f = np.fft.rfft(r.standard_normal((2, N))); q = np.fft.rfftfreq(N, 1 / R); mur = np.fft.irfft(f * np.exp(-((np.log2(np.maximum(q, 1)) - np.log2(1100)) / 1.1) ** 2), N); T = np.arange(N) / R
+    x = x / x.std() + mur / mur.std() * (.5 if cual != "gol" else .75) * np.clip(T / .12, 0, 1) * np.clip((dur - T) / (dur * .8), 0, 1)
+    imp = eco(N, min(1.5, dur * .7), r); y = np.fft.irfft(np.fft.rfft(x, 2 * N) * np.fft.rfft(imp, 2 * N), 2 * N)[:, :N]
+    guardar(cual, (x * .55 + y * .8) * np.clip((dur - T) / .35, 0, 1), .9)
+
+def ambiente(_=0):
+    r = np.random.default_rng(3); N = R * 12; q = np.fft.rfftfreq(N, 1 / R)
+    x = np.fft.irfft(np.fft.rfft(r.standard_normal((2, N))) * np.exp(-((np.log2(np.maximum(q, 1)) - np.log2(520)) / 1.15) ** 2), N); x /= x.std()
+    # Voces sueltas que se pierden en el fondo.
+    n = N // C
+    for i in range(34):
+        F = np.zeros((n, 4)); F[:, :3] = VOCAL["a"][:3]; k = r.integers(0, n); 
+        for s in range(r.integers(2, 6)): a = (k + s * 34 + np.arange(24)) % n; F[a] = VOCAL["aeiou"[r.integers(0, 5)]]
+        x += voz(np.full(n, r.uniform(-3, 8)), F, np.zeros((n, 2)), 150, r, i % 4 == 3, True) * .22
+    guardar("ambiente", ronda(x, eco(N, 1.4, r, 1800)) + x * .3, .5, 3)
+
+if __name__ == "__main__":
+    tareas = [(canto, k) for k in CANTOS] + [(suelto, k) for k in ("gol", "uh", "bronca", "aplauso")] + [(ambiente, 0)]
+    if len(sys.argv) > 1: tareas = [t for t in tareas if t[1] in sys.argv[1:]]
+    with ProcessPoolExecutor(4) as ex:
+        for f in [ex.submit(a, b) for a, b in tareas]: f.result()

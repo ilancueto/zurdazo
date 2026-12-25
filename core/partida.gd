@@ -29,6 +29,8 @@ func _ready() -> void:
 static func nueva() -> Dictionary:
 	return {
 		version = VERSION,
+		equipos = 2,
+		camino = {},
 		clubes = Liga.clubes_nuevos(),
 		armario = Tienda.DE_ENTRADA.duplicate(),
 		usa = {botines = "b_clasico", pelotas = "p_clasica", festejos = "f_brazos"},
@@ -62,6 +64,9 @@ func leer_texto(texto: String) -> bool:
 	var dato = _enteros(json.data)
 	if not _valida(dato):
 		return false
+	if dato.get("equipos", 1) < 2:
+		Liga.actualizar(dato.clubes)
+		dato.equipos = 2
 	var base := nueva()
 	for k in base:
 		if not dato.has(k):
@@ -102,6 +107,11 @@ static func _valida(v: Variant) -> bool:
 			return false
 	if not v.get("armario") is Array or not v.get("mejoras") is Array or not v.get("ajustes") is Dictionary:
 		return false
+	if not v.get("camino", {}) is Dictionary:
+		return false
+	for e in v.get("camino", {}).values():
+		if not e is Array or e.size() != 3 or not e.all(func(x): return x is int):
+			return false
 	var c = v.get("carrera")
 	return c is Dictionary and (c.is_empty() or c.has_all(["jugador", "club", "divisiones", "fixture", "fecha", "partidos", "copas", "stats", "historia"]))
 
@@ -162,6 +172,33 @@ func en_uso(id: String) -> bool:
 
 func mejora(id: String) -> bool:
 	return id in d.mejoras
+
+
+# --- El Camino ---
+
+## Estrellas de un nivel: [0 o 1, 0 o 1, 0 o 1].
+func estrellas(n: int) -> Array:
+	return d.camino.get(str(n), [0, 0, 0])
+
+
+func anotar_estrellas(n: int, nuevas: Array) -> void:
+	var v := estrellas(n).duplicate()
+	for i in 3:
+		v[i] = maxi(v[i], nuevas[i])
+	if v.max() > 0:
+		d.camino[str(n)] = v
+		guardar()
+
+
+func nivel_abierto(n: int) -> bool:
+	return n == 0 or estrellas(n - 1)[0] > 0 or estrellas(n)[0] > 0
+
+
+func total_estrellas() -> int:
+	var t := 0
+	for v in d.camino.values():
+		t += v[0] + v[1] + v[2]
+	return t
 
 
 # --- Carrera ---

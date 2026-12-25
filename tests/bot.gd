@@ -43,6 +43,7 @@ func _correr() -> void:
 		await tocar("Botines")
 		await tocar("Usar")
 	await tocar("‹")
+	await el_camino()
 	await tocar("Empezar carrera")
 	await tocar("Otro")
 	await tocar("+")
@@ -132,6 +133,34 @@ func tienda_entera() -> void:
 			vueltas += 1
 	for id in Tienda.COSAS:
 		revisar(P.tiene(id), "no quedó conseguida " + id)
+
+
+## Recorre los primeros niveles de El Camino por la interfaz.
+func el_camino() -> void:
+	await tocar("El Camino")
+	revisar(botones().filter(func(b): return String(b.name).begins_with("nivel") and not b.disabled).size() == 1, "debería haber un solo nivel abierto")
+	main.ir(main.paso.bind(0))
+	await tocar("Jugar")
+	var intentos := 0
+	var cuadros := 0
+	while intentos < 60 and cuadros < 60000:
+		cuadros += 1
+		if main.actual.is_null():
+			await jugar()
+			continue
+		intentos += 1
+		var n: int = main.partido.paso
+		if P.estrellas(n)[0] and n >= 11:
+			break
+		if P.estrellas(n)[0]:
+			await tocar("Siguiente nivel")
+			await tocar("Jugar")
+		else:
+			await tocar("Otra vez")
+	print("el camino: nivel ", main.partido.paso + 1, ", ", P.total_estrellas(), " estrellas en ", intentos, " intentos")
+	revisar(P.total_estrellas() >= 6, "avanzó poco en El Camino")
+	await tocar("Niveles")
+	await tocar("‹")
 
 
 func jugar() -> void:

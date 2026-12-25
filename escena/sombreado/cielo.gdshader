@@ -14,10 +14,14 @@ void sky() {
 		vec2 q = EYEDIR.xz / (y + 0.4) * 150.0;
 		c += vec3(0.7) * step(0.988, hash(floor(q))) * smoothstep(0.45, 0.1, length(fract(q) - 0.5)) * smoothstep(0.25, 0.7, y);
 	}
-	vec2 u = EYEDIR.xz / (y + 0.16) * 0.115 + vec2(TIME * 0.0012, 0.0);
+	vec2 u = EYEDIR.xz / (y + 0.16) * 0.115;
 	float n = texture(humo, u).r * 0.68 + texture(humo, u * 2.7 + 0.4).r * 0.32;
 	float d = smoothstep(1.0 - cubierto, 1.0 - cubierto + 0.24, n) * smoothstep(0.01, 0.16, y);
+#ifdef LIVIANO
+	float l = d * 0.6;
+#else
 	float l = smoothstep(1.0 - cubierto, 1.0 - cubierto + 0.5, texture(humo, u + vec2(0.012, -0.012)).r * 0.68 + texture(humo, u * 2.7 + 0.43).r * 0.32);
+#endif
 	c = mix(c, mix(nube, sombra, l), d * 0.85);
 	COLOR = c;
 }

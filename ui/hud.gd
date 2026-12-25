@@ -58,7 +58,8 @@ func _ready() -> void:
 	if get_viewport_rect().size.x > get_viewport_rect().size.y:
 		# En horizontal abajo está el jugador: la ayuda va debajo del marcador.
 		_pista.set_anchors_and_offsets_preset(PRESET_TOP_WIDE)
-		_pista.offset_top = 150
+		_pista.grow_vertical = GROW_DIRECTION_END
+		_pista.offset_top = 170
 	_pista.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_texto(_grande, 124, "res://arte/Anton-Regular.ttf")
 	_grande.set_anchors_and_offsets_preset(PRESET_HCENTER_WIDE)
@@ -105,6 +106,16 @@ func actualizar() -> void:
 		_marcador.add_child(_num(str(partido.goles + partido.adelanto), Kit.LIMA))
 		_marcador.add_child(Kit.texto("goles · récord %d" % maxi(partido.goles + partido.adelanto, Partida.d.record_practica), 28, Color.WHITE, true))
 		_puntos.poner([partido.fallos, 3], "fallos")
+		return
+	if partido.modo == "camino":
+		_marcador.add_child(_num(str(partido.paso + 1), Kit.LIMA))
+		var col := Kit.col(2)
+		var tiene := Partida.estrellas(partido.paso)
+		var pide := Camino.objetivos(partido.paso)
+		for i in 3:
+			col.add_child(Kit.fila(8, [Kit.estrella(tiene[i] > 0, 26), Kit.texto(Camino.texto(pide[i]), 24, Color.WHITE, true)]))
+		_marcador.add_child(col)
+		_puntos.visible = false
 		return
 	if partido.prox.is_empty():
 		return
