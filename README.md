@@ -1,6 +1,6 @@
 # Zurdazo
 
-Juego de fútbol 3D: dibujás el tiro, el pase (al pie o al espacio), la volea o la gambeta con el dedo. Tiene dos modos: **Carrera**, con 400 equipos en 18 países, ascensos, copas y Mundial, y **El Camino**, la historia de tu jugador en 30 niveles con tres estrellas cada uno: elegís quién sos y de dónde, te ven en el potrero, te prueba un club, firmás, debutás y terminás en la selección. Después de cada gol sale la tapa del diario. La carrera empieza con una prueba de jugadores, y según el puntaje te ofrecen contrato tres clubes. Cada club tiene su estadio y su escudo. Si errás, rebobinás la jugada hasta antes de patear: 3 por partido (5 con la mejora Cinta larga), sin límite en El Camino. Todo es gratis: en la tienda, "Conseguir" quiere decir que ya es tuyo. Sin compras, publicidad, energía, cuentas ni servidor.
+Juego de fútbol 3D: dibujás el tiro, el pase (al pie o al espacio), la volea o la gambeta con el dedo. Tiene dos modos: **Carrera**, con 400 equipos en 18 países, ascensos, copas y Mundial, y **El Camino**, la historia de tu jugador en 30 niveles con tres estrellas cada uno: elegís quién sos y de dónde, te ven en el potrero, te prueba un club, firmás, debutás y terminás en la selección. Después de cada gol sale la tapa del diario. La carrera empieza con una prueba de jugadores, y según el puntaje te ofrecen contrato tres clubes. Cada club tiene su estadio y su escudo. Cuando llega el rival, atajás vos: arrastrás el arquero hasta donde va la pelota. Si el arquero contrario da rebote, la jugada sigue; si sale a achicar, se la picás. Si errás, rebobinás la jugada hasta antes de patear: 3 por partido (5 con la mejora Cinta larga), sin límite en El Camino. Todo es gratis: en la tienda, "Conseguir" quiere decir que ya es tuyo. Sin compras, publicidad, energía, cuentas ni servidor.
 
 Hecho en Godot 4.8 con GDScript. Texturas, estadios, escudos y sonidos salen de los scripts de `herramientas/`. Lo que viene de afuera es libre:
 
@@ -18,7 +18,7 @@ Hecho en Godot 4.8 con GDScript. Texturas, estadios, escudos y sonidos salen de 
 
 | Carpeta | Qué tiene |
 |---|---|
-| `core/` | Reglas sin gráficos: vuelo, trazo, arquero, jugadas, ligas, tienda, niveles de El Camino y partida guardada |
+| `core/` | Reglas sin gráficos: vuelo, trazo, arquero, jugadas (`jugada.gd`, con rebotes y vaselina), atajadas (`atajada.gd`), ligas, tienda, niveles de El Camino y partida guardada |
 | `escena/` | Figuras y poses, cancha, cámara, reproducción y repetición |
 | `ui/` y `main.gd` | Pantallas, marcador y desarrollo del partido |
 | `sonido/` | Hinchada y golpes de grabaciones reales (`herramientas/hinchada.py`), la canción del menú (`herramientas/cancion.py`), los sonidos de los botones (`herramientas/sonidos.py`) y el mezclador en vivo (`sonido.gd`). Los audios largos los toca el navegador: `zurdazoCinta` en `web/pagina.html` |
@@ -26,7 +26,7 @@ Hecho en Godot 4.8 con GDScript. Texturas, estadios, escudos y sonidos salen de 
 | `herramientas/foto.tscn`, `pantallas.tscn` | Capturas de jugadas y de pantallas |
 | `web/pagina.html` | Página de carga y cuadro del código de respaldo |
 
-Para ajustar la dificultad: `core/arquero.gd` (`nivel`), `core/partida.gd` (`dificultad`, `suerte`, `falta_xp`). Los equipos están en `core/equipos.gd` y también se editan dentro del juego. Los niveles de El Camino son la tabla `NIVELES` de `core/camino.gd` (jugadas, lecciones con la mano, minuto y resultado de cada partido) y los titulares del diario, `TAPAS`; qué pasa entre nivel y nivel está en `falta_en_camino` (`core/partida.gd`) y en `ui/historia.gd`. La física de la pelota está en `core/vuelo.gd`.
+Para ajustar la dificultad: `core/arquero.gd` (`nivel`), `core/partida.gd` (`dificultad`, `suerte`: qué parte de las llegadas son del rival, `falta_xp`) y `core/atajada.gd` (`TIEMPO` y `ANTES`: cuánto se frena el tiro para que llegues, y desde cuándo se ve el aro). Los equipos están en `core/equipos.gd` y también se editan dentro del juego. Los niveles de El Camino son la tabla `NIVELES` de `core/camino.gd` (jugadas, lecciones con la mano, minuto y resultado de cada partido) y los titulares del diario, `TAPAS`; qué pasa entre nivel y nivel está en `falta_en_camino` (`core/partida.gd`) y en `ui/historia.gd`. La física de la pelota está en `core/vuelo.gd`.
 
 ## Pruebas
 

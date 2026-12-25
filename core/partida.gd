@@ -37,6 +37,7 @@ static func nueva() -> Dictionary:
 		mejoras = [],
 		ajustes = {sonido = 0.8, publico = 0.8, musica = 0.7, calidad = -1, repeticiones = true},
 		record_practica = 0,
+		record_arquero = 0,
 		carrera = {},
 	}
 
@@ -101,7 +102,7 @@ func _desde_v1(v: Dictionary) -> Variant:
 	if not v.get("clubes") is Array or v.clubes.size() != Viejos.CLUBES.size() or not v.get("carrera") is Dictionary:
 		return null
 	var out := nueva()
-	for k in ["camino", "armario", "usa", "mejoras", "ajustes", "record_practica"]:
+	for k in ["camino", "armario", "usa", "mejoras", "ajustes", "record_practica", "record_arquero"]:
 		if v.has(k):
 			out[k] = v[k]
 	var lugar := []
@@ -723,14 +724,12 @@ func chances() -> int:
 	return 6 if mejora("m_pulmon") else 5
 
 
-## Probabilidad de gol rival y de un compañero en cada tramo del partido.
+## Probabilidad, en cada tramo del partido, de una llegada del rival (la atajás vos) y de un gol de un compañero.
 func suerte(rival: int, local: bool, mio := -1) -> Dictionary:
 	var dif: float = d.clubes[rival].fuerza - club(mio).fuerza - (3 if local else 0)
-	# Son goles que no se pueden evitar: uno por partido contra un parejo, dos contra un grande.
-	var ellos := clampf(0.2 + dif / 200.0, 0.08, 0.34)
+	# Tres llegadas por partido contra un parejo; cuatro o cinco contra un grande.
+	var ellos := clampf(0.55 + dif / 100.0, 0.3, 0.82)
 	var nosotros := clampf(0.08 - dif / 260.0, 0.02, 0.2)
-	if mejora("m_muralla"):
-		ellos *= 0.6
 	if mejora("m_capitan"):
 		nosotros += 0.09
 	return {ellos = ellos, nosotros = nosotros}

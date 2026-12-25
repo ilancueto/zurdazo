@@ -2,7 +2,8 @@ extends Node
 ## Una jugada entera cuadro por cuadro en una hoja.
 ## godot --path . --fixed-fps 60 res://herramientas/peli.tscn -- salida.png caso cada_cuántos_cuadros lado|juego [semilla]
 ## vista "rep": solo la repetición.
-## Casos: atajada, gol, libre, globo, pase, corte, correr, mano, penal, rebobina, espacio, volea, gambeta, ellos, mio
+## Casos: atajada, gol, libre, globo, pase, corte, correr, mano, penal, rebobina, espacio, volea, gambeta, ellos, mio,
+## ataja, ataja_mano, ataja_penal (se tira solo hacia el aro), nada (no se tira), rebote, vaselina
 var j := Juego.new()
 var a: PackedStringArray
 var caso := ""
@@ -32,10 +33,22 @@ func _ready() -> void:
 	j.azar.seed = 3
 	j.rebobinadas = 1 if caso == "rebobina" else 0
 	j.fallada.connect(func(_r): fallo = true)
-	j.preparar(Jugada.situacion({libre = "libre", colgada = "libre", globo = "libre", pase = "jugada", corte = "jugada", correr = "jugada", espacio = "jugada", volea = "jugada", gambeta = "jugada", mano = "mano", penal = "penal"}.get(caso, "practica"), 0.35, azar))
+	j.preparar(Jugada.situacion({libre = "libre", colgada = "libre", globo = "libre", pase = "jugada", corte = "jugada", correr = "jugada", espacio = "jugada", volea = "jugada", gambeta = "jugada", mano = "mano", vaselina = "mano", rebote = "jugada", penal = "penal"}.get(caso, "practica"), 0.35, azar))
 	if caso in ["ellos", "mio"]:
 		j.gol_ajeno(caso == "ellos", azar)
 		k = 1
+	if caso.begins_with("ataja_") or caso == "nada":
+		k = 1
+		var d := DibujoTrazo.new()
+		d.juego = j
+		var capa := CanvasLayer.new()
+		add_child(capa)
+		capa.add_child(d)
+		j.atajada.connect(func(q): print("atajada: ", q))
+		j.atajar(caso.trim_prefix("ataja_") if caso != "nada" else "mano", 0.35, azar)
+	elif caso == "vaselina":
+		j.sit.sale = 5.0
+		j.base_arquero = Arquero.lugar(j.pelota.position, 5.0)
 	if a[3] == "lado":
 		lateral = Camera3D.new()
 		add_child(lateral)
@@ -64,6 +77,18 @@ func _tirar() -> void:
 			if jugo == 0:
 				que = {que = "pase", a = 1, destino = j.gente[1].pos}
 				trazo.potencia = 0.45
+	if caso == "vaselina":
+		que.destino = Vector3(1.2, 4.0, 0)
+		trazo.potencia = 0.2
+	if caso == "rebote" and jugo == 0:
+		for i in 400:
+			que.destino = Vector3(j.azar.randf_range(1.5, 3.3) * (1 if i % 2 else -1), j.azar.randf_range(0.3, 2.0), 0)
+			j.jugar(que, trazo)
+			if j.acc.rebote.size():
+				break
+		jugo += 1
+		print("rebote ", j.acc.rebote)
+		return
 	if jugo == 0 and caso in ["espacio", "volea", "gambeta"]:
 		_buscar(que, trazo)
 		jugo += 1
@@ -124,9 +149,13 @@ func _process(_dt: float) -> void:
 		lateral.look_at(foco)
 	if j.estado == Juego.ESPERA:
 		desde += 1
-		if desde == (3 if a[3] == "lado" else 20) and jugo < (2 if caso in ["pase", "correr", "espacio", "volea", "gambeta"] else 1):
+		if desde == (3 if a[3] == "lado" else 20) and jugo < (2 if caso in ["pase", "correr", "espacio", "volea", "gambeta", "rebote"] else 1):
 			desde = 0
 			_tirar()
+	elif j.estado == Juego.ATAJA and caso.begins_with("ataja_") and not j._ataja.listo:
+		var x := j.aro()
+		if x.size() and x.r < 0.72:
+			j._tirarse(x.p)
 	elif j.estado == Juego.DECIDE and caso == "rebobina" and fallo:
 		fallo = false
 		j.rebobinar()

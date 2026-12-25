@@ -49,6 +49,8 @@ func _ready() -> void:
 		partidos = [["presenta7", m.ir_camino.bind(6)], ["contra9", m.ir_camino.bind(8)], ["nivel9", m.ir_camino.bind(8)], ["elogio", m.ir_camino.bind(1)]],
 		lecciones = [["leccion1", m.ir_camino.bind(0)], ["leccion2", m.ir_camino.bind(1)], ["leccion6", m.ir_camino.bind(5)]],
 		mundo = [["paises", u.paises], ["liga", u.liga], ["club", u.club.bind(1, u.liga)], ["editar", u.editar.bind(38, u.liga)], ["simbolos", u.simbolos.bind(38, u.liga)], ["tienda", m.vestuario.tienda]],
+		arco = [["practica", c.practica], ["aro", m.ir_practica.bind(true)], ["tirado", m.ir_practica.bind(true)], ["finarco", c.fin_practica.bind({modo = "arquero", goles = 7, record = true, xp = 28, subio = 0})]],
+		marca = [["marca", m.ir_partido], ["salido", m.ir_partido]],
 		tiro = [["barrera", m.ir_partido]],
 		festejo = [["festejo", m.ir_partido]],
 		equipo = [["salida", m.ir_partido], ["espacio", m.ir_partido], ["gambeta", m.ir_partido], ["centro", m.ir_partido], ["foto", c.fin_partido.bind({favor = 2, contra = 1, goles = 1, asist = 1, xp = 60, fama = 4, gano = true, empato = false, penales = 0, trofeo = "", subio = 0, prox = {rival = 3, local = true, mio = 1, tipo = "liga"}, club = Partida.club(1)})]],
@@ -62,7 +64,7 @@ func _ready() -> void:
 		elif x[0] in ["firma", "apreton", "apreton2"]:
 			Partida.h.clubes = [60]
 			m.ir(x[1])
-		elif a[1] in ["juego", "equipo", "tiro", "festejo", "lecciones", "partidos"] and x[0] != "foto" or x[0] in ["tapareal", "repe"]:
+		elif a[1] in ["juego", "equipo", "tiro", "festejo", "lecciones", "partidos"] and x[0] != "foto" or x[0] in ["aro", "tirado", "marca", "salido"] or x[0] in ["tapareal", "repe"]:
 			m._sacar_hud()
 			x[1].call()
 		else:
@@ -106,6 +108,31 @@ func _ready() -> void:
 			while not j.acc.get("dicho", false):
 				await get_tree().process_frame
 			for k in (32 if x[0] == "gol" else 95):
+				await get_tree().process_frame
+		if x[0] in ["aro", "tirado"]:
+			var j: Juego = m.juego
+			while j.estado != Juego.ATAJA or j.aro().is_empty() or j.aro().r > 0.7:
+				await get_tree().process_frame
+			var aro: Vector2 = j.camara.unproject_position(j.aro().p)
+			j._dibujando = true
+			j._puntos = PackedVector2Array([Vector2(360, 1050), aro + Vector2(-14, 10)])
+			if x[0] == "tirado":
+				j._dibujando = false
+				j._tirarse(j.aro().p)
+				while j.reloj < j.acc.arranque + j.acc.t_final + 0.12:
+					await get_tree().process_frame
+			await get_tree().process_frame
+		if x[0] in ["marca", "salido"]:
+			# Cinco segundos pensando.
+			var j: Juego = m.juego
+			var dado := RandomNumberGenerator.new()
+			dado.seed = 6
+			while j.estado != Juego.ESPERA:
+				await get_tree().process_frame
+			j.preparar(Jugada.situacion("jugada" if x[0] == "marca" else "mano", 0.4, dado))
+			while j.estado != Juego.ESPERA:
+				await get_tree().process_frame
+			for k in 300:
 				await get_tree().process_frame
 		if x[0] == "barrera":
 			var j: Juego = m.juego

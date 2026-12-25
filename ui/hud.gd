@@ -99,6 +99,11 @@ func _texto(l: Label, tam: int, fuente: Font) -> void:
 func actualizar() -> void:
 	for h in _marcador.get_children():
 		h.queue_free()
+	if partido.modo == "arquero":
+		_marcador.add_child(_tramo(Kit.SOL, [Kit.cifra(str(partido.atajadas), 52)], 18))
+		_marcador.add_child(_tramo(Kit.BLANCO, [Kit.texto("atajadas", 27, Kit.TINTA, true), Kit.texto("récord %d" % maxi(partido.atajadas, Partida.d.record_arquero), 25, Kit.GRIS)], 14))
+		_puntos.poner([partido.fallos, 3], "fallos")
+		return
 	if partido.modo == "practica":
 		_marcador.add_child(_tramo(Kit.SOL, [Kit.cifra(str(partido.goles + partido.adelanto), 52)], 18))
 		_marcador.add_child(_tramo(Kit.BLANCO, [Kit.texto("goles", 27, Kit.TINTA, true), Kit.texto("récord %d" % maxi(partido.goles + partido.adelanto, Partida.d.record_practica), 25, Kit.GRIS)], 14))
@@ -186,6 +191,9 @@ func _aviso(t: String, tono: String) -> void:
 		return
 	if tono == "rep":
 		_pasar_cinta(t, "", Kit.HONDO, Color.WHITE, 60, 0.9)
+		return
+	if tono == "ataja":
+		_pasar_cinta(t, "", Kit.SOL, Kit.TINTA, 104, 0.9)
 		return
 	var gol := tono == "bien"
 	if gol:

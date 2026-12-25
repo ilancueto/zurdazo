@@ -254,6 +254,12 @@ func red_quieta() -> void:
 
 
 ## `estira`: cuánto empuja la pelota ahora. `t`: segundos desde que la tocó; después queda vibrando.
+## Cuánto se ve la red: desde atrás del arco no tiene que tapar la jugada.
+func velar_red(cuanto: float) -> void:
+	if _red:
+		_red.set_shader_parameter("visible", cuanto)
+
+
 func mover_red(golpe: Vector3, estira: Vector3, t: float) -> void:
 	var queda := Vector3(0, 0.05, -0.3) * exp(-t * 2.4) * sin(t * 15.0) * smoothstep(0.12, 0.3, t)
 	_red.set_shader_parameter("golpe", golpe)

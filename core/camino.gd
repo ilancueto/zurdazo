@@ -21,6 +21,19 @@ const PARTIDOS := 6 ## desde acá cada nivel es un partido con resultado
 const SALTO := 18 ## desde acá jugás en el club grande
 const SELECCION := 24
 
+## Los momentos en que hay que atajar: antes de qué jugada, en qué minuto, cómo llegan y qué se lee.
+const DEFENSAS := {
+	11: {antes = 0, minuto = 88, tipo = "jugada", dificultad = 0.1, dice = "Se vienen. Hoy también atajás"},
+	17: {antes = 1, minuto = 79, tipo = "mano", dificultad = 0.25, dice = "Quedan mano a mano"},
+	23: {antes = 0, minuto = 87, tipo = "penal", dificultad = 0.3, dice = "Penal en contra"},
+	29: {antes = 1, minuto = 83, tipo = "mano", dificultad = 0.55, dice = "Si entra, se termina"},
+}
+
+
+static func defensa(n: int) -> Dictionary:
+	return DEFENSAS.get(n, {})
+
+
 ## capítulo, nombre, historia, jugadas, estrella 2, estrella 3, partido
 ## jugada: tipo, pelota [x, z], compañeros, rivales (o cuántos en la barrera), cuánto sale el arquero, dificultad, lección
 ## lección: por cada toque [qué decir, hacia dónde ([x, y, z] o qué compañero), comba, potencia]

@@ -79,7 +79,11 @@ static func remate(pelota: Vector3, destino: Vector3, trazo: Dictionary, at: Dic
 		dedo *= 1.15 # de volea es más difícil acomodar el pie
 	var hacia := destino + Vector3(azar.randfn(0, dedo), azar.randfn(0, dedo * 0.6), 0)
 	hacia.y = maxf(Vuelo.RADIO, hacia.y)
-	var b := lanzar(pelota, hacia, trazo, at)
+	var picada := es_vaselina(pelota, destino, trazo)
+	if picada:
+		# Se le va larga o corta: lo que cuenta es el toque, no la fuerza.
+		hacia.y = 1.25 + azar.randfn(0, lerpf(0.75, 0.3, clampf(at.precision / 95.0, 0.0, 1.0)))
+	var b := vaselina(pelota, hacia, destino.y) if picada else lanzar(pelota, hacia, trazo, at)
 	var colgada := false
 	if rivales.any(func(r): return r.get("barrera", false)):
 		colgada = por_arriba(pelota, destino, trazo, at, rivales)
@@ -94,7 +98,128 @@ static func remate(pelota: Vector3, destino: Vector3, trazo: Dictionary, at: Dic
 		b.baila = 4.5 * smoothstep(0.65, 1.0, trazo.potencia)
 		b.fase = azar.randf() * TAU
 		b.w *= 0.4
-	return _volar(b, arquero, base, rivales, azar)
+	if picada:
+		base = _retrocede(b, base, float(arquero.velocidad))
+	var out := volar(b, arquero, base, rivales, azar)
+	out.vaselina = picada
+	return out
+
+
+const SUAVE := 0.42 ## hasta esta potencia el trazo es un toque
+
+## Despacio y por arriba del travesaño: no es un tiro alto, es una vaselina.
+static func es_vaselina(pelota: Vector3, destino: Vector3, trazo: Dictionary) -> bool:
+	var largo := pelota.distance_to(destino)
+	return trazo.potencia < SUAVE and destino.y > 2.95 and pelota.y < 0.3 and largo > 6.0 and largo < 27.0
+
+
+## Pica la pelota para que pase por arriba del arquero y caiga en `destino`. Cuanto más arriba el trazo (`alto`), más sube.
+static func vaselina(pelota: Vector3, destino: Vector3, alto: float) -> Vuelo.Bola:
+	var va := (destino - pelota) * Vector3(1, 0, 1)
+	var largo := va.length()
+	var dir := va / largo
+	var alza := lerpf(0.72, 0.95, clampf((alto - 2.95) / 3.0, 0.0, 1.0))
+	var giro := dir.cross(Vector3.UP) * 14.0
+	var a := 5.0
+	var b := 32.0
+	for i in 18:
+		var m := (a + b) / 2.0
+		var x := Vuelo.Bola.new(pelota, (dir * cos(alza) + Vector3.UP * sin(alza)) * m, giro)
+		while (x.p - pelota).dot(dir) < largo and x.p.y > -3.0:
+			Vuelo.paso(x, false)
+		if x.p.y < destino.y:
+			a = m
+		else:
+			b = m
+	return Vuelo.Bola.new(pelota, (dir * cos(alza) + Vector3.UP * sin(alza)) * b, giro)
+
+
+## Una pelota picada tarda: el arquero corre para atrás hasta donde la pueda alcanzar, si le da el tiempo.
+static func _retrocede(b: Vuelo.Bola, base: Vector3, agil: float) -> Vector3:
+	var va := remap(agil, 5.4, 6.7, 1.7, 2.6) # m/s de espaldas al arco
+	for k in 24:
+		var z := lerpf(base.z, minf(0.25, base.z), k / 23.0)
+		var c := cruce(b, z)
+		if c.is_empty():
+			break
+		if (base.z - z) / va > c[1] - 0.5:
+			return Vector3(base.x, 0, minf(base.z, z + 0.15)) # hasta acá llegó
+		if c[0].y < 2.35:
+			return Vector3(base.x * z / maxf(0.3, base.z), 0, z)
+	return Vector3(base.x, 0, minf(0.25, base.z))
+
+
+## La segunda pelota: si quedó viva después de la atajada, el palo o el bloqueo, quién de los tuyos llega antes que ellos.
+## Sale de la misma simulación del tiro y de dónde estaba parado cada uno: no depende de cómo se dibujó.
+## Devuelve {} o {a, t, p, toque}: quién, en qué segundo del vuelo, dónde, y cuándo la dieron.
+static func rebote(acc: Dictionary, amigos: Array, dueno: int, rivales: Array) -> Dictionary:
+	if acc.agarra or not acc.resultado in ["atajada", "palo", "bloqueado"]:
+		return {}
+	var toque: float = acc.t_final
+	if acc.resultado == "palo":
+		toque = acc.palo
+	elif acc.resultado == "bloqueado":
+		toque = acc.t_bloqueo
+	var desde: Vector3 = acc.camino[0] * Vector3(1, 0, 1)
+	var va: Vector3 = (acc.camino[mini(8, acc.camino.size() - 1)] - acc.camino[0]) * Vector3(1, 0, 1)
+	var tumbado: bool = acc.t_mano < 50.0
+	var guante: Vector3 = (acc.mano if tumbado else acc.paso) * Vector3(1, 0, 1)
+	var k := int((toque + 0.4) / Vuelo.PASO)
+	while k < acc.camino.size():
+		var t: float = k * Vuelo.PASO
+		if t > toque + 1.95:
+			break
+		var p: Vector3 = acc.camino[k]
+		var q := p * Vector3(1, 0, 1)
+		k += 6
+		if q.z < 0.6 or q.z > 18.0 or absf(q.x) > 14.0:
+			return {} # se fue
+		if p.y > 0.75 or p.distance_to(acc.camino[maxi(0, k - 12)]) / (6.0 * Vuelo.PASO) > 11.0:
+			continue
+		if t < toque + 1.0 and q.distance_to(guante) < (1.5 if tumbado else 2.6):
+			return {} # el arquero se le tira encima
+		var mejor := -1
+		var menor := 99.0
+		for i in amigos.size():
+			# El que pateó sigue de largo; los otros ya venían corriendo al arco.
+			var ahi: Vector3 = desde + va.normalized() * 1.6 if i == dueno else amigos[i] + (Vector3(amigos[i].x * 0.35, 0, 0) - amigos[i]).normalized() * 1.2
+			var llega: float = toque + 0.3 + maxf(0.0, ahi.distance_to(q) - 0.7) / 6.2
+			if llega < menor:
+				menor = llega
+				mejor = i
+		var ellos := 99.0
+		for r: Dictionary in rivales:
+			if not r.get("fuera", false):
+				ellos = minf(ellos, toque + (0.7 if r.get("barrera", false) else 0.34) + maxf(0.0, (r.pos as Vector3).distance_to(q) - 0.8) / 5.8)
+		if ellos <= t and ellos <= menor:
+			return {} # la sacan ellos
+		if menor <= t:
+			return {a = mejor, t = t, p = p, toque = toque}
+	return {}
+
+
+## Dónde quedan los rivales cuando la pelota suelta la agarra uno tuyo en `p`, `seg` segundos después del toque.
+static func tras_rebote(p: Vector3, rivales: Array, seg: float) -> void:
+	for r: Dictionary in rivales:
+		r.barrera = false
+		if r.get("fuera", false):
+			continue
+		var va: Vector3 = (p - r.pos) * Vector3(1, 0, 1)
+		var falta := maxf(0.0, va.length() - 1.7)
+		r.pos += va.normalized() * minf(falta, 4.4 * maxf(0.0, seg - 0.45))
+
+
+## El arquero que ya se jugó en el primer tiro: tarda más, llega menos y está donde cayó.
+static func arquero_caido(arquero: Dictionary, acc: Dictionary, base: Vector3) -> Dictionary:
+	var a := arquero.duplicate()
+	a.erase("adivina")
+	a.erase("tapado")
+	if acc.t_mano > 50.0:
+		return {arquero = a, base = base}
+	a.reaccion += 0.07
+	a.alcance *= 0.9
+	a.pasos *= 0.55
+	return {arquero = a, base = Vector3(clampf(lerpf(acc.paso.x, acc.mano.x, 0.55), -2.7, 2.7), 0, base.z)}
 
 
 ## De lejos el arco es más chico que el dedo: apuntar al palo o al ángulo, o errarle por poco, vale como apuntar adentro.
@@ -108,7 +233,7 @@ static func afinar(destino: Vector3, lejos: float) -> Vector3:
 
 
 ## Por dónde y cuándo cruza el plano `z`. [] si no llega.
-static func _cruce(desde: Vuelo.Bola, z: float) -> Array:
+static func cruce(desde: Vuelo.Bola, z: float) -> Array:
 	var b := desde.copia()
 	for i in 480:
 		var antes := b.p
@@ -120,13 +245,21 @@ static func _cruce(desde: Vuelo.Bola, z: float) -> Array:
 
 
 static func _plan(out: Dictionary, b: Vuelo.Bola, t: float, arquero: Dictionary, base: Vector3, azar: RandomNumberGenerator) -> Dictionary:
-	var real := _cruce(b, base.z)
-	if real.is_empty():
+	var real := cruce(b, base.z)
+	if real.is_empty() or arquero.has("nadie"):
 		return {ataja = false, dist = 9.0}
+	if arquero.has("plan"):
+		# La estirada ya está decidida: la dibujó el que juega.
+		var p: Dictionary = arquero.plan
+		for k in ["mano", "paso", "t_salto", "t_mano"]:
+			out[k] = p[k]
+		out.t_reaccion = p.reaccion
+		out.cruce = real[0]
+		return p
 	var liso := b.copia()
 	liso.w = Vector3.ZERO
 	liso.baila = 0.0
-	var recto := _cruce(liso, base.z)
+	var recto := cruce(liso, base.z)
 	var plan := Arquero.responder(arquero, base, real[0], recto[0] if not recto.is_empty() else real[0], real[1], azar)
 	out.mano = plan.mano
 	out.paso = plan.paso
@@ -139,7 +272,7 @@ static func _plan(out: Dictionary, b: Vuelo.Bola, t: float, arquero: Dictionary,
 	return plan
 
 
-static func _volar(b: Vuelo.Bola, arquero: Dictionary, base: Vector3, rivales: Array, azar: RandomNumberGenerator) -> Dictionary:
+static func volar(b: Vuelo.Bola, arquero: Dictionary, base: Vector3, rivales: Array, azar: RandomNumberGenerator) -> Dictionary:
 	var camino := PackedVector3Array([b.p])
 	var giros := PackedVector4Array([_v4(b.q)])
 	var malla := PackedVector3Array([Vector3.ZERO])

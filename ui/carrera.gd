@@ -158,10 +158,10 @@ func centro() -> void:
 	for x: Array in [
 		["tabla", "Tabla", "%dº puesto" % Partida.posicion(), tabla], ["copa", "Copas", "%d en juego" % Partida.c.copas.values().filter(func(k): return k.campeon < 0 and k.mio in k.vivos).size(), copas],
 		["persona", "Jugador", "%d para sumar" % puntos if puntos else "Tus números", jugador],
-		["camiseta", "Mi club", club.estadio, m.mundo.club.bind(Partida.c.club, centro)], ["medalla", "Vitrina", "%d copas" % Partida.c.trofeos.size(), vitrina], ["pelota", "Práctica", "Récord %d" % Partida.d.record_practica, null],
+		["camiseta", "Mi club", club.estadio, m.mundo.club.bind(Partida.c.club, centro)], ["medalla", "Vitrina", "%d copas" % Partida.c.trofeos.size(), vitrina], ["pelota", "Práctica", "Patear o atajar", null],
 	]:
 		var v := Kit.colm(-1, [_solo(Kit.icono(x[0], 44, Kit.TINTA if x[1] == "Jugador" and puntos else Kit.AZUL)), Kit.medio(Kit.texto(x[1], 28, Kit.TINTA, true)), Kit.medio(Kit.renglon(x[2], 21, Kit.GRIS))])
-		g.add_child(Kit.crece(Kit.tocable(x[1], v, m.ir_practica if x[3] == null else ir.bind(x[3]), "fuerte" if x[1] == "Jugador" and puntos else "nube", 150)))
+		g.add_child(Kit.crece(Kit.tocable(x[1], v, ir.bind(practica if x[3] == null else x[3]), "fuerte" if x[1] == "Jugador" and puntos else "nube", 150)))
 	c.add_child(g)
 
 
@@ -369,15 +369,26 @@ func vitrina() -> void:
 
 # --- Resúmenes ---
 
+## Patear o ponerse los guantes.
+func practica() -> void:
+	m.escenario()
+	m.posar("quieto")
+	var c: VBoxContainer = m.bandeja("Práctica", ir.bind(centro if Partida.hay_carrera() else m.inicio.titulo), 0.46)
+	for x: Array in [["Patear", "Hacé goles hasta errar tres", "Récord %d" % Partida.d.record_practica, false, "fuerte"], ["Atajar", "Ponete los guantes: tres goles y se termina", "Récord %d" % Partida.d.record_arquero, true, "azul"]]:
+		var tinta: Color = Color.WHITE if x[3] else Kit.TINTA
+		c.add_child(Kit.tocable(x[0], Kit.fila(18, [Kit.icono("pelota" if not x[3] else "guante", 64, tinta), Kit.crece(Kit.colm(0, [Kit.titulo(x[0], 44, tinta), Kit.renglon(x[1], 26, tinta), Kit.renglon(x[2], 24, tinta)]))]), m.ir_practica.bind(x[3]), x[4], 168))
+
+
 func fin_practica(r: Dictionary) -> void:
+	var arco: bool = r.modo == "arquero"
 	m.escenario()
 	m.posar(Tienda.COSAS[Partida.d.usa.festejos].pose if r.record else "quieto")
 	var c: VBoxContainer = m.bandeja("", Callable(), 0.46)
-	c.add_child(Kit.medio(Kit.titulo("%d %s" % [r.goles, "gol" if r.goles == 1 else "goles"], 110, Kit.AZUL)))
-	c.add_child(Kit.medio(Kit.texto("¡Récord nuevo!" if r.record else "Tu récord es %d" % Partida.d.record_practica, 32, Kit.TINTA, true)))
+	c.add_child(Kit.medio(Kit.titulo("%d %s" % [r.goles, ("atajada" if arco else "gol") + ("" if r.goles == 1 else ("s" if arco else "es"))], 84 if arco else 110, Kit.AZUL)))
+	c.add_child(Kit.medio(Kit.texto("¡Récord nuevo!" if r.record else "Tu récord es %d" % (Partida.d.record_arquero if arco else Partida.d.record_practica), 32, Kit.TINTA, true)))
 	if r.xp:
 		c.add_child(Kit.medio(Kit.texto("+%d de experiencia" % r.xp + (". ¡Subiste de nivel!" if r.subio else ""), 28, Kit.GRIS)))
-	m.pie([Kit.fila(12, [Kit.boton_icono("casa", ir.bind(centro if Partida.hay_carrera() else m.inicio.titulo), "nube", 112), Kit.crece(Kit.boton("Otra vez", m.ir_practica, "fuerte", 44))])])
+	m.pie([Kit.fila(12, [Kit.boton_icono("casa", ir.bind(centro if Partida.hay_carrera() else m.inicio.titulo), "nube", 112), Kit.crece(Kit.boton("Otra vez", m.ir_practica.bind(arco), "fuerte", 44))])])
 
 
 func fin_partido(r: Dictionary) -> void:
@@ -399,8 +410,8 @@ func fin_partido(r: Dictionary) -> void:
 	c.add_child(f)
 	if r.penales:
 		c.add_child(Kit.medio(Kit.texto("Se definió por penales", 27, Kit.GRIS, true)))
-	var g := Kit.grilla(4, 10)
-	for x: Array in [[str(r.goles), "goles"], [str(r.asist), "asist."], ["+%d" % r.xp, "exp."], ["+%d" % r.fama, "fama"]]:
+	var g := Kit.grilla(5, 8)
+	for x: Array in [[str(r.goles), "goles"], [str(r.asist), "asist."], [str(r.get("atajadas", 0)), "atajadas"], ["+%d" % r.xp, "exp."], ["+%d" % r.fama, "fama"]]:
 		var p := Kit.panel(Kit.NUBE, 12, 16)
 		p.add_child(Kit.col(-6, [Kit.medio(Kit.cifra(x[0], 46, Kit.AZUL)), Kit.medio(Kit.texto(x[1], 24, Kit.GRIS))]))
 		g.add_child(Kit.crece(p))

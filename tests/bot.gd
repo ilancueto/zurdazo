@@ -43,6 +43,7 @@ func _correr() -> void:
 		await tocar("Botines")
 		await tocar("Usar")
 	await tocar("Ir a Inicio")
+	await practica_de_arquero()
 	await el_camino()
 	await tocar("Empezar carrera")
 	await tocar("Otro")
@@ -210,12 +211,91 @@ func el_camino() -> void:
 	revisar(main.partido.contra == 1, "contó %d goles de ellos" % main.partido.contra)
 	await tocar("II")
 	await tocar("Salir")
+	await defensas()
 	await tocar("Ir a Inicio")
+
+
+## Los niveles que te mandan al arco: salir en plena atajada, y volver a entrar hasta sacarla.
+func defensas() -> void:
+	var j: Juego = main.juego
+	for n: int in Camino.DEFENSAS:
+		for salir in [true, false]:
+			main.ir_camino(n)
+			var cuadros := 0
+			var atajo := false
+			while cuadros < 9000:
+				cuadros += 1
+				await get_tree().process_frame
+				for t in ["Jugar", "Saltar"]:
+					if main._presenta >= 0.0 and botones().any(func(b): return clave(b) == t):
+						await tocar(t)
+				if j.estado == Juego.ATAJA:
+					atajo = true
+					if salir:
+						break
+					await jugar()
+				elif not main.actual.is_null() and main.actual.get_method() == "portada" and atajo:
+					break # atajar era lo último que faltaba
+				elif j.estado == Juego.ESPERA and atajo:
+					break
+				elif j.estado == Juego.ESPERA:
+					await jugar()
+				elif j.estado == Juego.DECIDE:
+					await jugar()
+			revisar(atajo, "el nivel %d no te mandó al arco" % (n + 1))
+			if not main.actual.is_null() and main.actual.get_method() == "portada":
+				await tocar("mapa")
+			else:
+				await tocar("II")
+				await tocar("Salir")
+			await get_tree().process_frame
+			revisar(j._ataja.is_empty() and j._fuera_de_escena.is_empty() and j.camara.near < 1.0, "nivel %d: quedó puesto el arquero" % (n + 1))
+			revisar(main.partido.modo == "", "nivel %d: el partido sigue" % (n + 1))
+	print("defensas de El Camino: ", Camino.DEFENSAS.size())
+
+
+## Se tira hacia el aro con algo de apuro y de error, como una persona.
+func atajar(j: Juego) -> void:
+	var x := j.aro()
+	if x.is_empty() or j._ataja.listo or x.r > 0.75:
+		return
+	var a: Vector2 = j.camara.unproject_position(j.base_arquero + Vector3(0, 0.4, 0))
+	var b: Vector2 = j.camara.unproject_position(x.p + Vector3(azar.randfn(0, 0.4), azar.randfn(0, 0.3), 0))
+	clic(a, true)
+	var m := InputEventMouseMotion.new()
+	m.position = b
+	j._unhandled_input(m)
+	clic(b, false)
+	revisar(j._ataja.is_empty() or j._ataja.listo, "no se tiró")
+
+
+func practica_de_arquero() -> void:
+	await tocar("Práctica")
+	await tocar("Atajar")
+	var n := 0
+	while main.actual.is_null() or main.actual.get_method() != "fin_practica":
+		await jugar()
+		n += 1
+		if n > 60000:
+			revisar(false, "la práctica de arquero no termina")
+			return
+	print("práctica de arquero: récord ", P.d.record_arquero)
+	revisar(main.juego._ataja.is_empty() and main.juego.camara.near < 1.0, "quedó la cámara del arco")
+	await tocar("casa")
 
 
 func jugar() -> void:
 	var j: Juego = main.juego
 	await get_tree().process_frame
+	if j.estado == Juego.ATAJA:
+		var tb: float = j.reloj - j.acc.arranque
+		if j._ataja.dicho and not j._ataja.has("contada"):
+			j._ataja.contada = true
+			var que := "arquero %s:%s" % [j._ataja.tipo, j.acc.resultado]
+			visto[que] = visto.get(que, 0) + 1
+		if tb > -0.2:
+			atajar(j)
+		return
 	if j.estado == Juego.FESTEJO or j.estado == Juego.REPETICION:
 		if azar.randf() < 0.02:
 			clic(Vector2(360, 900), true)

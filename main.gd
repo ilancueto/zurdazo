@@ -431,12 +431,15 @@ func _a_la_cancha() -> void:
 	sin_modelo()
 
 
-func ir_practica() -> void:
+func ir_practica(al_arco := false) -> void:
 	_a_la_cancha()
 	escenario()
 	_poner_hud()
 	Sonido.ambiente(true, juego.cancha.nivel / 3.0)
-	partido.arrancar_practica()
+	if al_arco:
+		partido.arrancar_arquero()
+	else:
+		partido.arrancar_practica()
 
 
 func ir_prueba(jugador: Dictionary) -> void:
@@ -631,7 +634,7 @@ func _resumen(r: Dictionary) -> void:
 	_a_los_menus()
 	match r.modo:
 		"camino": ir(mapa.camino)
-		"practica": ir(carrera.fin_practica.bind(r))
+		"practica", "arquero": ir(carrera.fin_practica.bind(r))
 		"prueba": carrera.fin_prueba(r)
 		_: ir(carrera.fin_partido.bind(r))
 
@@ -657,6 +660,11 @@ func _espiar() -> void:
 		o.amigos = juego.gente.map(func(g):
 			var q := juego.camara.unproject_position(g.pos + Vector3(0, 0.9, 0))
 			return [q.x, q.y])
+	if juego.estado == Juego.ATAJA and not juego._ataja.listo and not juego.aro().is_empty():
+		var a := juego.aro()
+		var q := juego.camara.unproject_position(a.p)
+		o.aro = [q.x, q.y, a.r]
+	o.atajadas = partido.atajadas
 	o.canto = Sonido.cantando
 	o.botones = {}
 	for b: Button in raiz.find_children("*", "Button", true, false):
@@ -670,6 +678,11 @@ func _espiar() -> void:
 		JavaScriptBridge.eval("window.zurdazo_orden=''", true)
 		Partida.empezar({nombre = "Lauti Bravo", numero = 10, piel = 1, pelo = 0, peinado = "jopo", barba = 1, cara = 0, pais = "Argentina"}, 60)
 		ir_partido()
+	if str(JavaScriptBridge.eval("window.zurdazo_orden||''", true)) == "arquero":
+		JavaScriptBridge.eval("window.zurdazo_orden=''", true)
+		Partida.empezar({nombre = "Lauti Bravo", numero = 10, piel = 1, pelo = 0, peinado = "jopo", barba = 1, cara = 0, pais = "Argentina"}, 60)
+		Engine.time_scale = 0.6 # el navegador de las pruebas dibuja muy pocos cuadros
+		ir_practica(true)
 	if str(JavaScriptBridge.eval("window.zurdazo_orden||''", true)) == "historia":
 		JavaScriptBridge.eval("window.zurdazo_orden=''", true)
 		Partida.empezar_camino({nombre = "", numero = 22, piel = 1, pelo = 0, peinado = "jopo", barba = 1, cara = 0, pais = "Argentina"})

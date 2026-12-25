@@ -426,6 +426,13 @@ class Icono extends Control:
 				for i in 5:
 					var d := Vector2.UP.rotated(i * TAU / 5)
 					draw_line((Vector2(12, 12) + d * 4) * size.x / 24.0, (Vector2(12, 12) + d * 9.2) * size.x / 24.0, color, 1.7 * size.x / 24.0, true)
+			"guante":
+				# Cuatro dedos, el pulgar, la palma y el puño.
+				for x in [6.6, 10.2, 13.8, 17.4]:
+					_raya([x, 4.6 if x in [10.2, 13.8] else 6.2, x, 12], 3.1)
+				_raya([3.0, 11.5, 6.6, 15.5], 3.1)
+				_llena([5.0, 10.5, 19.0, 10.5, 18.6, 17.0, 5.6, 17.0])
+				_llena([6.2, 18.6, 18.0, 18.6, 18.0, 22.0, 6.2, 22.0])
 			"botin":
 				_llena([2.5, 5.5, 8.5, 5, 10, 9.4, 18.5, 12, 22, 15.4, 21.5, 18, 2.5, 18])
 				for x in [4.5, 9.0, 13.5, 18.0]:

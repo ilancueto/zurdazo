@@ -41,6 +41,10 @@ func _process(dt: float) -> void:
 	var antes := _numerados
 	_numerados = juego != null and juego.estado == Juego.ESPERA and juego.sit.get("tipo", "") == "jugada"
 	_ensena(dt)
+	var ataja := juego != null and juego._ataja.size() > 0
+	if ataja or _atajaba:
+		queue_redraw()
+	_atajaba = ataja
 	if _numerados or antes:
 		queue_redraw()
 	if apaga < 1.0 and apaga > 0.0:
@@ -51,6 +55,30 @@ func _process(dt: float) -> void:
 
 
 var _numerados := false
+var _atajaba := false
+
+
+## Atajando: el aro que se cierra donde va la pelota y el guante que sigue al dedo.
+func _atajar() -> void:
+	var cam := juego.camara
+	var x := juego.aro()
+	if x.size() and not juego._ataja.listo:
+		var p := cam.unproject_position(x.p)
+		var r := maxf(20.0, p.distance_to(cam.unproject_position(x.p + Vector3(x.r, 0, 0))))
+		var va: bool = x.p.x > 3.75 or x.p.x < -3.75 or x.p.y > 2.6
+		draw_circle(p, r, Color(Kit.SOL, 0.16 * x.a), true, -1, true)
+		draw_arc(p, r, 0, TAU, 48, Color(Kit.NOCHE, 0.6 * x.a), 11.0, true)
+		draw_arc(p, r, 0, TAU, 48, Color(Color.WHITE if va else Kit.SOL, x.a), 6.0, true)
+	if not juego._dibujando or juego._puntos.is_empty():
+		return
+	var fin: Vector2 = juego._puntos[-1]
+	var hasta := cam.unproject_position(juego._punto_arco(juego._puntos[0], fin))
+	var hombro := cam.unproject_position(juego.base_arquero + Vector3(0, Atajada.HOMBRO, 0))
+	draw_line(hombro, hasta, Color(Kit.NOCHE, 0.5), 17.0, true)
+	draw_line(hombro, hasta, Color.WHITE, 9.0, true)
+	draw_circle(hasta, 31.0, Kit.NOCHE, true, -1, true)
+	draw_circle(hasta, 25.0, Color.WHITE, true, -1, true)
+	draw_circle(hasta, 11.0, Kit.CORAL, true, -1, true)
 
 
 ## El número de cada compañero sobre su cabeza, y por dónde corre el que va a recibir.
@@ -151,6 +179,9 @@ func _mano(p: Vector2, a: float) -> void:
 
 
 func _draw() -> void:
+	if juego and juego._ataja.size():
+		_atajar()
+		return
 	if _numerados:
 		_compañeros()
 	if _camino_mano.size():

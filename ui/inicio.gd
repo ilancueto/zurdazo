@@ -54,7 +54,7 @@ func titulo() -> void:
 			Kit.icono("copa", 56), Kit.crece(Kit.colm(0, [Kit.texto("Seguir carrera" if hay else "Empezar carrera", 32, Kit.TINTA, true), Kit.renglon("Terminó la temporada" if hay else "400 equipos en 18 países", 24, Kit.GRIS)])), Kit.icono("sigue", 34),
 		]), ir.bind(m.carrera.centro) if hay else m.carrera.nueva, "claro", 116))
 	menu.add_child(Kit.fila(12, [
-		Kit.crece(Kit.tocable("Práctica", _con_icono("pelota", "Práctica", Color.WHITE), m.ir_practica, "azul", 88)),
+		Kit.crece(Kit.tocable("Práctica", _con_icono("pelota", "Práctica", Color.WHITE), ir.bind(m.carrera.practica), "azul", 88)),
 		Kit.crece(Kit.tocable("Cómo se juega", _con_icono("duda", "Ayuda", Color.WHITE), ir.bind(ayuda), "azul", 88)),
 	]))
 	p.add_child(menu)
@@ -94,10 +94,13 @@ func ayuda() -> void:
 		["sigue", "Pasar", "Terminá el trazo sobre un compañero, o en el espacio vacío para que corra a buscarla: el número te dice quién va. Si después es gol, sumás una asistencia."],
 		["otra", "Volea", "Un pase por arriba cerca del arco le cae en el aire: dibujá el tiro antes de que pique."],
 		["botin", "Gambetear", "Un trazo corto, cerca de tus pies, y corrés con la pelota hasta ahí. Si pasás justo al lado de un rival, lo dejás en el piso. Si lo encarás de frente, te la saca."],
+		["pelota", "Vaselina", "Si el arquero salió, dibujá despacio y por arriba de su cabeza: la picás y entra atrás de él. Si te quedás pensando en un mano a mano, sale cada vez más."],
+		["botin", "Rebotes", "Si el arquero da rebote o pega en el palo, el que llega primero vuelve a jugarla."],
+		["guante", "Atajar", "Cuando llegan ellos, te toca el arco. Mirá para dónde sale la pelota, arrastrá hasta el aro y soltá. Si te tirás antes de que pateen, la cambian de palo."],
 		["mapa", "Mirar la cancha", "Arrastrá lejos de la pelota para girar la vista y buscar un compañero."],
 		["rebobina", "Rebobinar", "¿La erraste? Volvés al momento justo antes de patear. Tenés 3 por partido, y en El Camino las que quieras. Es gratis."],
 		["mapa", "El Camino", "La historia de tu jugador en %d niveles: el potrero, la prueba, la firma, la Primera y la selección. Cada uno tiene tres estrellas y se repite las veces que quieras." % Camino.NIVELES.size()],
-		["persona", "El arquero", "Tarda en reaccionar y se confunde con el efecto: de lejos llega a casi todo, de cerca y al palo no. Si repetís el mismo lugar, te estudia."],
+		["persona", "El arquero rival", "Tarda en reaccionar y se confunde con el efecto: de lejos llega a casi todo, de cerca y al palo no. Si repetís el mismo lugar, te estudia."],
 	]:
 		var p := Kit.panel()
 		p.add_child(Kit.fila(20, [Kit.icono(x[0], 56, Kit.AZUL), Kit.crece(Kit.col(2, [Kit.titulo(x[1], 34), Kit.parrafo(x[2], 27)]))]))

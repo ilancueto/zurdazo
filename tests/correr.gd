@@ -13,7 +13,7 @@ func ok(cond: bool, que: String) -> void:
 
 
 ## Sin argumentos corre todo; `-- fisica`, `-- carrera` o `-- datos` corre un grupo (para hacerlos a la vez: sh tests/todo.sh).
-const GRUPOS := {fisica = ["_red", "_trazo", "_vuelo", "_arquero", "_acciones"], carrera = ["_liga", "_carrera"], datos = ["_guardado", "_clubes", "_escudos", "_prueba", "_camino", "_mocion"]}
+const GRUPOS := {fisica = ["_red", "_trazo", "_vuelo", "_arquero", "_acciones", "_atajadas", "_segundas"], carrera = ["_liga", "_carrera"], datos = ["_guardado", "_clubes", "_escudos", "_prueba", "_camino", "_mocion"]}
 
 
 func _init() -> void:
@@ -316,6 +316,73 @@ func _acciones() -> void:
 			if tipo == "jugada":
 				ok(s.amigos.size() >= 3 and s.rivales.size() >= 4, "la jugada tiene gente: %d y %d" % [s.amigos.size(), s.rivales.size()])
 				ok(Jugada.presion(s.pelota, s.rivales) > 2.0, "no empieza ya presionado: %.2f" % Jugada.presion(s.pelota, s.rivales))
+
+
+## Atajar: el que llega a tiempo y al lugar la saca; el que no, no.
+func _atajadas() -> void:
+	var z := _azar(8)
+	for tipo: String in Atajada.TIPOS:
+		var bien := 0
+		var quieto := 0
+		var alreves := 0
+		var tarde := 0
+		var al_arco := 0
+		for i in 150:
+			var s := Atajada.situacion(tipo, 0.3, z)
+			var base := Arquero.lugar(s.pelota, s.sale)
+			var a := Atajada.tiro(s.pelota, tipo, 0.3, z, 0.0, s.rivales)
+			if a.resultado != "gol":
+				continue
+			al_arco += 1
+			var c := Atajada.cruce(a, base)
+			var r := Atajada.resolver(a, base, -0.05, c[0], 0.0, z)
+			bien += int(r.resultado != "gol")
+			# Hasta el contacto se ve la misma pelota.
+			var k := int(c[1] / Vuelo.PASO) - 2
+			if r.camino[k].distance_to(a.camino[k]) > 0.001:
+				ok(false, "la pelota cambia de camino al tirarse")
+			quieto += int(Atajada.resolver(a, base, 99.0, Vector3.INF, 0.0, z).resultado != "gol")
+			alreves += int(Atajada.resolver(a, base, -0.05, Vector3(-signf(c[0].x) * 2.5, 1.0, base.z), 0.0, z).resultado != "gol")
+			tarde += int(Atajada.resolver(a, base, c[1] - 0.12, c[0], 0.0, z).resultado != "gol")
+		ok(al_arco > 100, "%s: la mayoría va al arco (%d)" % [tipo, al_arco])
+		ok(bien > al_arco * 0.8, "%s: bien tirado se ataja (%d de %d)" % [tipo, bien, al_arco])
+		ok(quieto < al_arco * 0.3, "%s: quieto casi no se ataja (%d de %d)" % [tipo, quieto, al_arco])
+		ok(alreves < al_arco * 0.2, "%s: al otro palo no se ataja (%d de %d)" % [tipo, alreves, al_arco])
+		ok(tarde < al_arco * 0.45, "%s: tarde no se llega (%d de %d)" % [tipo, tarde, al_arco])
+	for i in 40:
+		var a := Atajada.tiro(Vector3(0, Vuelo.RADIO, 11), "penal", 0.3, z, 1.0)
+		ok(a.cruce.x > -1.2, "te esperó y la cambió de palo")
+
+
+## Rebotes y vaselinas.
+func _segundas() -> void:
+	var z := _azar(5)
+	var at := {potencia = 60, precision = 60, efecto = 60, pase = 60, gambeta = 60}
+	var hubo := 0
+	for i in 400:
+		var s := Jugada.situacion("jugada", 0.4, z)
+		var p := Vector3(z.randf_range(-8, 8), Vuelo.RADIO, z.randf_range(11, 17))
+		var amigos: Array = [p * Vector3(1, 0, 1)] + s.amigos
+		var r := Jugada.remate(p, Vector3(z.randf_range(1.8, 3.2) * (1 if i % 2 else -1), z.randf_range(0.3, 2.0), 0), {potencia = 0.6, curva = 0.0}, at, s.arquero, Arquero.lugar(p, 0.7), s.rivales.slice(0, 2), z)
+		var b := Jugada.rebote(r, amigos, 0, s.rivales.slice(0, 2))
+		if b.is_empty():
+			continue
+		hubo += 1
+		ok(r.resultado != "gol" and not r.agarra, "rebote de una pelota muerta")
+		ok(b.p.z > 0.5 and b.p.z <= 18.0 and b.t > b.toque and b.a < amigos.size(), "rebote en un lugar jugable")
+		ok(b == Jugada.rebote(r, amigos, 0, s.rivales.slice(0, 2)), "el rebote es siempre el mismo")
+	ok(hubo > 15 and hubo < 140, "hay rebotes, pero no siempre (%d de 400)" % hubo)
+	var goles := {}
+	for sale: float in [0.7, 5.2]:
+		goles[sale] = 0
+		for i in 60:
+			var p := Vector3(z.randf_range(-4, 4), Vuelo.RADIO, 14)
+			var r := Jugada.remate(p, Vector3(z.randf_range(-2, 2), 4.0, 0), {potencia = 0.2, curva = 0.0}, at, Arquero.nivel(0.4), Arquero.lugar(p, sale), [], z)
+			ok(r.vaselina, "despacio y por arriba es vaselina")
+			goles[sale] += int(r.resultado == "gol")
+	ok(goles[0.7] < 12, "con el arquero en la línea la vaselina se la come (%d de 60)" % goles[0.7])
+	ok(goles[5.2] > 40, "con el arquero salido entra (%d de 60)" % goles[5.2])
+	ok(not Jugada.es_vaselina(Vector3(0, 0.11, 14), Vector3(0, 4, 0), {potencia = 0.8}), "fuerte y por arriba no es vaselina")
 
 
 func _mocion() -> void:
