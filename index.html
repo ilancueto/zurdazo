@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Zurdazo</title>
+<meta name="claude:search" content="Zurdazo es un juego de fútbol 3D para jugar con el dedo o el mouse. Dibujás el tiro, el pase o la corrida y lo ves en la cancha, con comba, atajadas y repeticiones. Tiene modo carrera con ligas, ascensos, copas y penales, prueba de jugadores para fichar en un club, 400 equipos con escudo propio, tienda gratis y editor de clubes.">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
+<link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
+
+<style>
+html,body{margin:0;height:100%;background:#10278a;color:#fff;overflow:hidden;touch-action:none;font:17px/1.45 system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+#canvas{display:block}#canvas:focus{outline:none}
+#carga{position:fixed;inset:0;background:#1437c9;display:grid;place-content:center;justify-items:center;gap:18px;text-align:center;padding:24px}
+#carga b{font:italic 900 clamp(52px,17vw,104px)/1 Impact,"Arial Narrow",sans-serif}
+#barra{width:min(300px,70vw);height:12px;border-radius:6px;background:#0c1a5c;overflow:hidden}
+#barra i{display:block;height:100%;width:0;background:#d8f34e}
+#dice{margin:0;max-width:34em}
+.campo{position:fixed;box-sizing:border-box;margin:0;padding:0 14px;border:3px solid #1f47e6;border-radius:9px;background:#fff;color:#101a3c;font:500 17px system-ui,sans-serif;opacity:0;touch-action:manipulation;-webkit-user-select:text;user-select:text;-webkit-appearance:none;appearance:none}
+.campo:focus{opacity:1;outline:none}.campo[hidden]{display:none}
+#cuadro{position:fixed;inset:0;background:#0c1a5ccc;display:grid;place-content:center;padding:20px}
+#cuadro[hidden]{display:none}
+#cuadro form{background:#f4f1ea;color:#101a3c;border-radius:20px;padding:20px;width:min(460px,calc(100vw - 40px));box-sizing:border-box;display:grid;gap:12px}
+#cuadro h2{margin:0;font-size:22px}#cuadro p{margin:0}
+#cuadro textarea{width:100%;box-sizing:border-box;height:130px;font:16px/1.35 ui-monospace,monospace;border:2px solid #101a3c;border-radius:12px;padding:10px;resize:none;background:#fff;color:#101a3c;-webkit-user-select:text;user-select:text;touch-action:auto}
+#cuadro input[type=file]{width:100%;font:16px system-ui,sans-serif;touch-action:auto}#cuadro [hidden]{display:none}
+#cuadro div{display:flex;gap:10px}
+#cuadro button{flex:1;min-height:48px;border:0;border-radius:12px;font:700 17px system-ui,sans-serif;background:#ff4b3e;color:#fff}
+#cuadro button[type=button]{background:#fff;color:#101a3c}
+#cuadro :focus-visible{outline:3px solid #1437c9;outline-offset:2px}
+#elegir{position:relative;display:block;padding:14px;border-radius:12px;background:#1f47e6;color:#fff;font-weight:700;text-align:center;cursor:pointer;overflow:hidden}
+#elegir[hidden]{display:none}
+#elegir:focus-within{outline:3px solid #ffd12e;outline-offset:2px}
+#fotos{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:0}
+</style>
+</head>
+<body>
+<canvas id="canvas" aria-label="Zurdazo, juego de fútbol">Este navegador no puede mostrar el juego.</canvas>
+<div id="carga"><b>ZURDAZO</b><div id="barra"><i></i></div><p id="dice" role="status">Cargando…</p></div>
+<div id="cuadro" hidden role="dialog" aria-modal="true" aria-labelledby="ct"><form>
+<h2 id="ct"></h2><p id="cp"></p><textarea id="codigo" aria-labelledby="ct" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+<label id="elegir" hidden>Elegir imágenes<input type="file" id="fotos" accept="image/*" aria-labelledby="ct"></label>
+<div><button type="button" id="cerrar">Cerrar</button><button id="ok"></button></div></form></div>
+<script src="index.js"></script>
+<script src="datos.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const dice = $('dice'), barra = $('barra').firstChild;
+
+// Cuadro para copiar y pegar la partida: un textarea de verdad, que anda en cualquier teléfono.
+let modo = '', alCargar = null;
+const cerrar = () => { $('cuadro').hidden = true; $('canvas').focus(); };
+// Audios largos (canción, mar de gente, bombos): el navegador los descomprime aparte y así no se traba el juego.
+const cintas = {}, Audio2 = window.AudioContext || window.webkitAudioContext;
+let ac = null;
+const arranca = c => {
+	c.fuente = ac.createBufferSource(); c.fuente.buffer = c.listo;
+	c.gana = ac.createGain(); c.gana.gain.value = 0; c.gana.gain.setTargetAtTime(c.vol, ac.currentTime, .08);
+	// La vuelta se da adentro del margen repetido: el silencio que agrega el MP3 en las puntas queda afuera.
+	if (c.largo) { c.fuente.loop = true; c.fuente.loopStart = .12; c.fuente.loopEnd = .12 + c.largo; }
+	c.fuente.connect(c.gana).connect(ac.destination); c.fuente.start();
+};
+window.zurdazoCinta = Audio2 ? {
+	carga(n, b64, largo) { cintas[n] = { datos: Uint8Array.from(atob(b64), x => x.charCodeAt(0)).buffer, largo, turno: 0 }; },
+	toca(n, vol) {
+		const c = cintas[n], turno = ++c.turno; c.vol = vol; c.quiere = true;
+		ac ||= new Audio2();
+		ac.decodeAudioData(c.datos.slice(0)).then(b => { if (c.quiere && turno === c.turno) { c.listo = b; arranca(c); } }).catch(() => {});
+	},
+	nivel(n, vol) { const c = cintas[n]; c.vol = vol; if (c.gana) c.gana.gain.setTargetAtTime(vol, ac.currentTime, .06); },
+	para(n) {
+		const c = cintas[n], f = c.fuente; c.quiere = false; c.turno++;
+		if (f) { c.gana.gain.setTargetAtTime(0, ac.currentTime, .05); f.stop(ac.currentTime + .4); }
+		c.fuente = c.gana = c.listo = null; // descomprimida ocupa veinte veces más: no se guarda
+	},
+	estado: () => JSON.stringify({ ac: ac && ac.state, t: ac && ac.currentTime, suenan: Object.keys(cintas).filter(n => cintas[n].fuente).map(n => [n, +cintas[n].vol.toFixed(2), +cintas[n].listo.duration.toFixed(2)]) }),
+} : null;
+// El teléfono no deja sonar nada hasta el primer toque, y lo corta al cambiar de aplicación.
+for (const e of ['pointerdown', 'touchend', 'click', 'keydown']) addEventListener(e, () => { if (ac && ac.state !== 'running' && !document.hidden) ac.resume(); }, true);
+document.addEventListener('visibilitychange', () => { if (ac) document.hidden ? ac.suspend() : ac.resume(); });
+
+window.zurdazoCuadro = (m, texto, cb) => {
+	modo = m; alCargar = cb;
+	$('codigo').hidden = $('ok').hidden = false; $('elegir').hidden = true;
+	const copiar = m === 'copiar';
+	$('ct').textContent = copiar ? 'Tu código' : 'Cargar una partida';
+	$('cp').textContent = copiar ? 'Guardalo donde quieras. Tiene toda tu carrera.' : 'Pegá el código. Reemplaza la partida de este dispositivo.';
+	$('ok').textContent = copiar ? 'Copiar' : 'Cargar';
+	$('codigo').value = texto; $('codigo').readOnly = copiar;
+	$('cuadro').hidden = false; $('codigo').focus(); if (copiar) $('codigo').select();
+};
+// Campos de texto: uno de verdad, transparente, arriba de cada uno de los que dibuja el juego (ui/campo.gd).
+const campos = new Map(), ancho = Object.getOwnPropertyDescriptor(window, 'innerWidth'), alto = Object.getOwnPropertyDescriptor(window, 'innerHeight');
+// Con el teclado abierto algunos navegadores achican la ventana: mientras se escribe, el juego sigue viendo el tamaño de antes.
+const congelar = si => {
+	if (si) { for (const k of ['innerWidth', 'innerHeight']) { const v = window[k]; Object.defineProperty(window, k, { configurable: true, get: () => v }); } }
+	else { Object.defineProperty(window, 'innerWidth', ancho); Object.defineProperty(window, 'innerHeight', alto); window.scrollTo(0, 0); }
+	despejar();
+};
+// Si el teclado tapa el campo y el navegador no lo corrió solo, subo la página lo justo.
+const poner = c => {
+	const r = $('canvas').getBoundingClientRect(), [x, y, w, h] = c.lugar;
+	Object.assign(c.style, { left: r.left + x * r.width + 'px', top: r.top + y * r.height + 'px', width: w * r.width + 'px', height: h * r.height + 'px' });
+};
+const despejar = () => {
+	const a = document.activeElement, v = window.visualViewport, escribe = a && a.className === 'campo';
+	$('canvas').style.transform = '';
+	if (!escribe) return;
+	poner(a);
+	const k = a.getBoundingClientRect().bottom + 14 - (v ? v.offsetTop + v.height : alto.get.call(window));
+	if (k > 0) { $('canvas').style.transform = `translateY(${-k}px)`; poner(a); }
+};
+(window.visualViewport || window).addEventListener('resize', despejar);
+window.zurdazoCampo = (datos, cb) => {
+	const [id, ve, x, y, w, h, largo, ayuda, texto] = JSON.parse(datos);
+	let c = campos.get(id);
+	if (ve === undefined) { if (c) { c.blur(); c.remove(); campos.delete(id); } return; }
+	if (!c) {
+		c = document.createElement('input');
+		Object.assign(c, { type: 'text', className: 'campo', autocomplete: 'off', autocapitalize: 'words', spellcheck: false, enterKeyHint: 'done' });
+		c.setAttribute('autocorrect', 'off');
+		c.oninput = () => cb(c.value);
+		c.onfocus = () => { congelar(false); congelar(true); };
+		c.onblur = () => { congelar(false); $('canvas').focus({ preventScroll: true }); };
+		for (const t of ['keydown', 'keyup', 'keypress', 'paste']) c.addEventListener(t, e => { if (e.key === 'Enter' || e.key === 'Escape') c.blur(); e.stopPropagation(); });
+		campos.set(id, c); document.body.append(c);
+	}
+	const activo = document.activeElement === c;
+	c.lugar = [x, y, w, h];
+	poner(c);
+	c.hidden = !ve && !activo;
+	c.maxLength = largo; c.placeholder = ayuda; c.setAttribute('aria-label', ayuda);
+	if (c.value !== texto && !activo) c.value = texto;
+};
+// Tocar en cualquier otro lado cierra el teclado.
+addEventListener('pointerdown', e => { const a = document.activeElement; if (a && a.className === 'campo' && e.target !== a) a.blur(); }, true);
+// Imágenes para los escudos: se achican acá y no salen del dispositivo.
+window.zurdazoImagenes = (varias, club, cb) => {
+	alCargar = cb;
+	$('codigo').hidden = $('ok').hidden = true; $('elegir').hidden = false;
+	$('fotos').multiple = varias; $('fotos').value = '';
+	$('elegir').firstChild.textContent = varias ? 'Elegir imágenes' : 'Elegir imagen';
+	$('ct').textContent = varias ? 'Tus escudos' : 'Escudo de ' + club;
+	$('cp').textContent = varias ? 'Elegí todas las que quieras. Las que tengan el nombre del equipo se ponen solas; de las otras te pregunto de quién son. Quedan sólo en este dispositivo.' : 'Elegí una imagen, mejor con fondo transparente. Queda sólo en este dispositivo.';
+	$('cuadro').hidden = false; $('fotos').focus();
+};
+window.zurdazoDice = t => $('cp').textContent = t;
+const leerFoto = async f => {
+	try { return await createImageBitmap(f); } catch {
+		const url = await new Promise((si, no) => { const r = new FileReader(); r.onload = () => si(r.result); r.onerror = no; r.readAsDataURL(f); });
+		const i = new Image(); i.src = url; await i.decode(); return i;
+	}
+};
+$('fotos').onchange = async () => {
+	const fotos = [...$('fotos').files];
+	for (const [n, f] of fotos.entries()) {
+		$('cp').textContent = `Leyendo ${n + 1} de ${fotos.length}…`;
+		let datos = '';
+		try {
+			const i = await leerFoto(f), w = i.width || 256, h = i.height || 256, k = 256 / Math.max(w, h), c = document.createElement('canvas');
+			c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+			c.getContext('2d').drawImage(i, 0, 0, c.width, c.height);
+			datos = c.toDataURL('image/png').split(',')[1];
+		} catch (e) { console.warn('No se pudo leer', f.name); }
+		alCargar(f.name, datos);
+	}
+	if (fotos.length) alCargar('', '');
+};
+$('cerrar').onclick = cerrar;
+$('cuadro').querySelector('form').onsubmit = async e => {
+	e.preventDefault();
+	const c = $('codigo');
+	if (!$('elegir').hidden) return;
+	if (modo === 'copiar') {
+		c.select();
+		let ok = false;
+		try { await navigator.clipboard.writeText(c.value); ok = true; } catch { try { ok = document.execCommand('copy'); } catch {} }
+		$('cp').textContent = ok ? 'Copiado.' : 'No se pudo copiar solo: está seleccionado, copialo a mano.';
+	} else alCargar(c.value.trim());
+};
+// Godot contesta por acá: lo que devuelve su función no llega a JavaScript.
+window.zurdazoCargado = ok => ok ? cerrar() : $('cp').textContent = 'Ese código no sirve. Tu partida quedó como estaba.';
+for (const t of ['keydown', 'keyup', 'paste']) $('cuadro').addEventListener(t, e => { if (e.key === 'Escape') cerrar(); e.stopPropagation(); });
+
+const falla = e => { console.error(e); dice.textContent = 'No se pudo abrir el juego: ' + (e && e.message || e); };
+const falta = Engine.getMissingFeatures({ threads: false });
+if (falta.length) falla('a este navegador le falta ' + falta.join(', '));
+else {
+	const motor = new Engine({"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":23999520,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4});
+	const opciones = { onProgress: (a, b) => { if (b > 0) { barra.style.width = 100 * a / b + '%'; dice.textContent = a < b ? `Cargando ${Math.round(100 * a / b)}%` : 'Preparando la cancha…'; } } };
+	const listo = () => $('carga').remove();
+	// Algunos servidores no entregan archivos .pck: herramientas/web.sh los guarda en datos.js.
+	if (window.ZURDAZO_DATOS) {
+		const b = atob(window.ZURDAZO_DATOS), u = new Uint8Array(b.length);
+		for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
+		delete window.ZURDAZO_DATOS;
+		// startGame acepta sólo una dirección, así que hago sus mismos pasos a mano.
+		opciones.args = ['--main-pack', 'index.pck'];
+		motor.config.update(opciones);
+		Promise.all([motor.init('index'), motor.preloadFile(u.buffer, 'index.pck')]).then(() => motor.start(opciones)).then(listo, falla);
+	} else motor.startGame(opciones).then(listo, falla);
+}
+}
+</script>
+</body>
+</html>
+
