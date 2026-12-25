@@ -154,7 +154,7 @@ def palma(r):
 def guardar(nombre, x, pico, q=4, mono=False):
     x = np.tanh(x / np.abs(x).max() * 1.6); x = x / np.abs(x).max() * pico
     d = (x.T * 32767).astype("<i2").tobytes()
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "s16le", "-ar", str(R), "-ac", "2", "-i", "-", *(["-ac", "1", "-ar", "24000"] if mono else []), "-c:a", "libvorbis", "-q:a", str(q), "-map_metadata", "-1", "-fflags", "+bitexact", "-flags:a", "+bitexact", os.path.join(D, nombre + ".ogg")], input=d, check=True)
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "s16le", "-ar", str(R), "-ac", "2", "-i", "-", *(["-ac", "1", "-ar", "16000"] if mono else []), "-c:a", "libvorbis", "-q:a", str(q), "-map_metadata", "-1", "-fflags", "+bitexact", "-flags:a", "+bitexact", os.path.join(D, nombre + ".ogg")], input=d, check=True)
     print(nombre, "%.1f s" % (x.shape[1] / R), flush=True)
 
 def canto(nombre):
@@ -195,7 +195,7 @@ def nombre(cual):
         a = int(t * seg * R); y = bombo(r) * 2.4; m = min(len(y), N - a); x[:, a:a + m] += y[:m]
         for _ in range(22): p = palma(r); d = a + int(abs(r.normal(0, .015)) * R); m = min(len(p), N - d); x[:, d:d + m] += p[:m] * r.uniform(.15, .5) * r.uniform(.5, 1, (2, 1))
     x = x * .8 + ronda(x, eco(N, 1.3, r)) * .5
-    os.makedirs(os.path.join(D, "nombres"), exist_ok=True); guardar("nombres/" + clave(cual), x, .8, 0, True)
+    os.makedirs(os.path.join(D, "nombres"), exist_ok=True); guardar("nombres/" + clave(cual), x, .8, -1, True)
 
 def suelto(cual):
     """Gritos sin compás: el gol, el uh y el aplauso."""
