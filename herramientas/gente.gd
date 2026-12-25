@@ -4,13 +4,6 @@ extends SceneTree
 const GESTOS := ["boca", "sonrisa", "enojo", "pena", "parpado"]
 
 
-## Redondeo a 1/8192 (0,12 mm): no se ve y el archivo comprime mucho más.
-func _justo(v: PackedVector3Array, paso := 1.0 / 8192.0) -> PackedVector3Array:
-	for i in v.size():
-		v[i] = (v[i] / paso).round() * paso
-	return v
-
-
 func _init() -> void:
 	DirAccess.make_dir_recursive_absolute("res://arte/gente")
 	for viejo in DirAccess.get_files_at("res://arte/gente"):
@@ -24,14 +17,12 @@ func _init() -> void:
 		var t := b.decode_u32(4)
 		var formas := b.decode_u32(8)
 		var o := 12
-		var p := _justo(b.slice(o, o + n * 12).to_vector3_array()); o += n * 12
-		var nor := _justo(b.slice(o, o + n * 12).to_vector3_array(), 1.0 / 128.0); o += n * 12
-		var u := _justo(b.slice(o, o + n * 12).to_vector3_array()); o += n * 12
+		var p := b.slice(o, o + n * 12).to_vector3_array(); o += n * 12
+		var nor := b.slice(o, o + n * 12).to_vector3_array(); o += n * 12
+		var u := b.slice(o, o + n * 12).to_vector3_array(); o += n * 12
 		var ea := b.slice(o, o + n * 8).to_vector2_array(); o += n * 8
 		var hue := b.slice(o, o + n * 16).to_int32_array(); o += n * 16
 		var pes := b.slice(o, o + n * 16).to_float32_array(); o += n * 16
-		for i in pes.size():
-			pes[i] = roundf(pes[i] * 255.0) / 255.0
 		var tri := b.slice(o, o + t * 12).to_int32_array(); o += t * 12
 		var uv := PackedVector2Array()
 		var uv2 := PackedVector2Array()
@@ -54,8 +45,8 @@ func _init() -> void:
 		var bs := []
 		for f in formas:
 			im.add_blend_shape(GESTOS[f])
-			var dp := _justo(b.slice(o, o + n * 12).to_vector3_array()); o += n * 12
-			var dn := _justo(b.slice(o, o + n * 12).to_vector3_array(), 1.0 / 128.0); o += n * 12
+			var dp := b.slice(o, o + n * 12).to_vector3_array(); o += n * 12
+			var dn := b.slice(o, o + n * 12).to_vector3_array(); o += n * 12
 			var vp := PackedVector3Array(); var vn := PackedVector3Array()
 			for i in n:
 				vp.append(p[i] + dp[i]); vn.append((nor[i] + dn[i]).normalized())

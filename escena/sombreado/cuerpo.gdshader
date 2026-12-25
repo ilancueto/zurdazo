@@ -51,7 +51,9 @@ vec3 tela(vec2 q, float z, bool manga) {
 	return mix(c, c3, t);
 }
 
-void vertex() { parte = UV2.y; }
+void vertex() {
+	parte = UV2.y;
+}
 
 void fragment() {
 	vec3 p = vec3(UV, UV2.x);
@@ -81,6 +83,7 @@ void fragment() {
 		c *= 0.93 + 0.07 * step(0.5, fract(p.x * 13.0));
 		ROUGHNESS = 0.95;
 	} else if (parte > 1.75) {
+		if (p.y < 0.05) discard; // la cintura va debajo de la camiseta y asomaba entre los pliegues
 		c = pantalon;
 		vec3 otro = c1 == pantalon ? c2 : c1;
 		c = mix(c, otro, banda(p.y - 0.965, 0.012));
