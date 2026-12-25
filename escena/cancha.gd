@@ -88,7 +88,7 @@ func _luz(hora: int) -> void:
 	e.tonemap_white = 1.6
 	e.fog_enabled = true
 	e.fog_light_color = Color(h[1])
-	e.fog_density = 0.001
+	e.fog_density = BRUMA
 	e.fog_sky_affect = 0.0
 	entorno.environment = e
 	sol.light_color = Color(h[4])
@@ -251,6 +251,13 @@ func _segun_calidad(s: Shader) -> Shader:
 		otro.code = s.code.left(corte) + "\n#define LIVIANO\n" + s.code.substr(corte)
 		_livianos[s] = otro
 	return _livianos[s]
+
+
+const BRUMA := 0.001
+
+## Desde el aire hay cientos de metros de por medio: con la bruma del pasto se lavaría todo.
+func desde_el_aire(si: bool) -> void:
+	entorno.environment.fog_density = BRUMA * (0.3 if si else 1.0)
 
 
 static func resplandor() -> Material:

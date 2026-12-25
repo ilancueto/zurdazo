@@ -511,6 +511,22 @@ static func paises() -> Array:
 	return out
 
 
+## El nombre como lo grita la tribuna: corto, sin ciudad ni "Club Atlético".
+static func grito(nombre: String) -> String:
+	const APODOS := {"Boca Juniors": "Boca", "River Plate": "River", "Newell's Old Boys": "Niuels", "Argentinos Juniors": "Argentinos", "Gimnasia La Plata": "Gimnasia", "Independiente Rivadavia": "Independiente",
+		"Vélez Sarsfield": "Vélez", "Rosario Central": "Central", "Chacarita Juniors": "Chacarita", "Ferro Carril Oeste": "Ferro", "Costa de Marfil": "Costa de Marfil", "Montevideo City Torque": "Torque", "Defensa y Justicia": "Defensa", "All Boys": "Olbois"}
+	nombre = nombre.get_slice(" (", 0)
+	if APODOS.has(nombre):
+		return APODOS[nombre]
+	for corte: String in [" de ", " del "]:
+		if nombre.find(corte) > 4:
+			nombre = nombre.left(nombre.find(corte))
+	for sobra: String in ["Deportivo ", "Atlético ", "Sportivo ", "Real ", "Club ", "Sport ", "CD ", "CA "]:
+		if nombre.begins_with(sobra) and nombre.length() - sobra.length() > 3 and nombre not in ["Real Madrid", "Real Sociedad"]:
+			nombre = nombre.trim_prefix(sobra)
+	return nombre
+
+
 static func buscar(nombre: String) -> int:
 	_armar()
 	for i in _todos.size():

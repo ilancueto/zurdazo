@@ -4,12 +4,15 @@ extends Node
 const EFECTOS := ["patada", "pase", "palo", "red", "guantes", "silbato", "final", "toque", "logro", "pique", "control"]
 const PUBLICO := ["gol", "uh", "bronca", "aplauso"]
 ## Qué se canta según cómo viene el partido.
-const REPERTORIO := {arriba = ["saltando", "marcha", "dale"], parejo = ["marcha", "dale", "querer", "saltando"], abajo = ["querer", "dale", "querer"]}
-const VUELTAS := {marcha = 2, saltando = 2, querer = 1, dale = 3}
+const REPERTORIO := {arriba = ["saltando", "temporal", "marcha", "zurdazo", "nombre"], parejo = ["marcha", "temporal", "dale", "buenas", "nombre", "saltando"], abajo = ["querer", "buenas", "dale", "nombre"]}
+const VUELTAS := {marcha = 1, saltando = 2, querer = 1, dale = 2, temporal = 2, buenas = 1, zurdazo = 2, nombre = 3}
 
 var aliento := 0.0 ## 0..1: cuánto se está cantando ahora. La tribuna salta con esto.
 var animo := "parejo"
 var cantando := ""
+var club := "" ## de quién es la hinchada: así la nombra
+var proximo := "" ## qué cantar primero, si está pedido
+var _ultimo := ""
 var _sonidos := {}
 var _voces: Array[AudioStreamPlayer] = []
 var _ambiente := AudioStreamPlayer.new()
@@ -27,6 +30,8 @@ func _ready() -> void:
 	for n in PUBLICO:
 		_sonidos[n] = load("res://sonido/%s.ogg" % n)
 	for n: String in VUELTAS:
+		if n == "nombre":
+			continue
 		_sonidos[n] = load("res://sonido/canto_%s.ogg" % n)
 		_sonidos[n].loop = true
 	for i in 10:
@@ -66,6 +71,17 @@ func ambiente(prendido: bool, gente := 1.0, menu := false) -> void:
 		callar(0.0)
 
 
+## "¡Boca! ¡Boca!": hay una grabación por cada club de habla hispana y cada selección.
+func de_club(nombre: String) -> AudioStream:
+	var clave := ""
+	for l in Equipos.grito(nombre).to_lower():
+		clave += str({"á": "a", "é": "e", "í": "i", "ó": "o", "ú": "u", "ü": "u", "ñ": "n"}.get(l, l if l in "abcdefghijklmnopqrstuvwxyz0123456789" else "_"))
+	while clave.contains("__"):
+		clave = clave.replace("__", "_")
+	var ruta := "res://sonido/nombres/%s.ogg" % clave.trim_suffix("_")
+	return load(ruta) if ResourceLoader.exists(ruta) else null
+
+
 func sonando() -> bool:
 	return _prendido
 
@@ -82,8 +98,12 @@ func callar(segundos: float) -> void:
 
 
 func cantar(cual: String) -> void:
+	if cual == "nombre" and de_club(club) == null:
+		cual = "marcha"
 	cantando = cual
-	_coro.stream = _sonidos[cual]
+	_ultimo = cual
+	_coro.stream = de_club(club) if cual == "nombre" else _sonidos[cual]
+	_coro.stream.loop = true
 	_coro.volume_db = -60.0
 	_nivel = 0.0
 	_quedan = _coro.stream.get_length() * VUELTAS[cual]
@@ -99,13 +119,14 @@ func _process(dt: float) -> void:
 	if cantando == "":
 		_faltan -= dt
 		if _faltan <= 0.0 and vol > 0.01:
-			var lista: Array = REPERTORIO[animo]
-			cantar(lista[randi() % lista.size()])
+			var lista: Array = REPERTORIO[animo].filter(func(x): return x != _ultimo and (x != "nombre" or de_club(club) != null))
+			cantar(proximo if proximo != "" else lista[randi() % lista.size()])
+			proximo = ""
 		return
 	_quedan -= dt
 	# Arrancan unos pocos, se prende el resto y se van apagando.
-	_nivel = move_toward(_nivel, clampf(_quedan / 0.8, 0.0, 1.0), dt * (0.7 if _quedan > 0.8 else 3.0))
-	_coro.volume_db = linear_to_db(maxf(0.0001, vol * 1.15 * _tope * _nivel))
+	_nivel = move_toward(_nivel, clampf(_quedan / 0.8, 0.0, 1.0), dt * (1.6 if _quedan > 0.8 else 3.0))
+	_coro.volume_db = linear_to_db(maxf(0.0001, vol * (0.95 if cantando == "nombre" else 1.3) * _tope * _nivel))
 	if _quedan <= 0.0:
 		_coro.stop()
 		cantando = ""

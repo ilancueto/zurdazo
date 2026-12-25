@@ -91,6 +91,7 @@ func club_de_la_casa() -> Dictionary:
 
 func escenario() -> void:
 	var c := club_de_la_casa()
+	Sonido.club = c.nombre
 	juego.vestir(Juego.ropa_mia(c, Partida.c.jugador if Partida.hay_carrera() else {peinado = "jopo"}), c)
 	juego.cancha.armar(c, 1)
 
@@ -100,6 +101,7 @@ func escenario() -> void:
 func posar(pose := "quieto", ropa := {}) -> void:
 	_vista = "jugador"
 	_pose = pose
+	juego.cancha.desde_el_aire(false)
 	if modelo:
 		modelo.queue_free()
 	if ropa.is_empty():
@@ -125,6 +127,7 @@ func sin_modelo() -> void:
 func ver_estadio() -> void:
 	sin_modelo()
 	_vista = "aire"
+	juego.cancha.desde_el_aire(true)
 
 
 func _process(dt: float) -> void:
@@ -365,6 +368,7 @@ class Fondo extends Control:
 # --- Jugar ---
 
 func _a_la_cancha() -> void:
+	juego.cancha.desde_el_aire(false)
 	if pantalla:
 		pantalla.queue_free()
 		pantalla = null
@@ -391,6 +395,7 @@ func ir_partido() -> void:
 	_a_la_cancha()
 	partido.arrancar_carrera()
 	Sonido.ambiente(true, juego.cancha.nivel / 3.0)
+	Sonido.cantar("nombre")
 	_presentar()
 
 
@@ -402,6 +407,7 @@ const PRESENTA := 5.2
 func _presentar() -> void:
 	var p := nueva(true)
 	_presenta = 0.0
+	juego.cancha.desde_el_aire(true)
 	p.gui_input.connect(func(e: InputEvent):
 		if e is InputEventMouseButton and e.pressed:
 			_presenta = maxf(_presenta, PRESENTA))
@@ -452,6 +458,7 @@ func _ver_presentacion(dt: float) -> void:
 		cam.fov = 42.0
 		cam.transform = Transform3D(Basis(), Vector3(sin(a) * 235, lerpf(150, 95, w), 52.5 + cos(a) * 250)).looking_at(Vector3(0, 6, 52.5))
 	else:
+		juego.cancha.desde_el_aire(false)
 		# Adentro, a ras de las tribunas y hacia el arco.
 		var w := smoothstep(0.0, 1.0, (u - 0.55) / 0.45)
 		cam.fov = 58.0

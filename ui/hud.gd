@@ -175,7 +175,7 @@ func _pasar_cinta(t: String, dice: String, fondo: Color, tinta: Color, tam: int,
 	_cinta.add_child(c)
 	c.reset_size()
 	_cinta.rotation = -0.055
-	_cinta.position = Vector2(-ancho - 260, size.y * 0.27)
+	_cinta.position = Vector2(-ancho - 260, size.y * 0.12)
 	_cinta.visible = true
 	_anim = create_tween()
 	_anim.tween_property(_cinta, "position:x", -100.0, 0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)

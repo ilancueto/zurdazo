@@ -431,7 +431,7 @@ func _camara_juego() -> Transform3D:
 	var a := _atras()
 	var abierta: bool = sit.get("tipo", "") == "jugada"
 	var lejos := (6.9 if abierta else 6.2) if _vertical() else 8.2
-	var ojo := pelota.position + a * lejos + Vector3(0, (5.3 if abierta else 3.5) if _vertical() else 3.0, 0)
+	var ojo := pelota.position + a * lejos + Vector3(0, (4.7 if abierta else 3.5) if _vertical() else 3.0, 0)
 	# En vertical el arco va arriba y la pelota abajo: deja lugar para dibujar.
 	var mira := Vector3(pelota.position.x * 0.12, -0.4 if _vertical() else 0.9, 0)
 	var tr := Transform3D(Basis(), ojo).looking_at(mira)
@@ -444,11 +444,11 @@ func _fov() -> float:
 		# Lo más cerrado posible sin dejar afuera el arco ni a un compañero.
 		var inv := _camara_juego().affine_inverse()
 		ancho = 30.0
-		for p: Vector3 in gente.map(func(g): return g.pos) + [Vector3(-3.7, 0, 0), Vector3(3.7, 0, 0)]:
+		for p: Vector3 in gente.map(func(g): return g.pos + Vector3(signf(g.pos.x) * 0.9, 0, 0)) + [Vector3(-3.7, 0, 0), Vector3(3.7, 0, 0)]:
 			var l := inv * p
 			if l.z < -1.0:
 				ancho = maxf(ancho, rad_to_deg(2.0 * atan((absf(l.x) + 0.7) / -l.z)))
-		ancho = minf(ancho, 58.0)
+		ancho = minf(ancho, 70.0)
 	if ancho == 0.0:
 		ancho = clampf(rad_to_deg(2.0 * atan(6.0 / (pelota.position.length() + 5.0))), 30.0, 46.0)
 	return ancho if _vertical() else 38.0
@@ -684,7 +684,8 @@ func _process(dt: float) -> void:
 					_golpe = 0.4 + 0.6 * acc.fuerza
 				if a[1] == "gol":
 					cancha.euforia(1.4)
-					Sonido.callar(4.0)
+					Sonido.callar(3.2)
+					Sonido.proximo = "nombre"
 					_anunciar()
 			if reloj >= acc.arranque + acc.t_final:
 				if not acc.get("dicho", false) and acc.get("resultado") != "gol":

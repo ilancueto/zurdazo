@@ -34,7 +34,7 @@ func _ready() -> void:
 		larga = [["centro2", c.centro], ["vitrina", c.vitrina], ["tabla2", c.tabla], ["finpartido", c.fin_partido.bind({favor = 3, contra = 1, goles = 2, asist = 1, xp = 90, fama = 6, gano = true, empato = false, penales = 0, trofeo = "Copa del País", subio = 1, prox = {rival = 3, local = true, mio = 1, tipo = "nacional"}, club = Partida.club(1)})]],
 		camino = [["camino", p.camino], ["paso", p.paso.bind(4)], ["fincamino", p.fin_camino.bind(fin)], ["paso25", p.paso.bind(25)]],
 		mundo = [["paises", u.paises], ["liga", u.liga], ["club", u.club.bind(1, u.liga)], ["editar", u.editar.bind(38, u.liga)], ["tienda", m.vestuario.tienda]],
-		juego = [["nivel5", m.ir_camino.bind(4)], ["nivel25", m.ir_camino.bind(24)], ["partido", m.ir_partido], ["presenta", m.ir_partido]],
+		juego = [["nivel5", m.ir_camino.bind(4)], ["nivel25", m.ir_camino.bind(24)], ["partido", m.ir_partido], ["presenta", m.ir_partido], ["gol", m.ir_partido]],
 	}
 	for x: Array in grupos[a[1]]:
 		if x[0] == "crear":
@@ -45,8 +45,18 @@ func _ready() -> void:
 		else:
 			m.ir(x[1])
 		RenderingServer.render_loop_enabled = false # sólo se dibuja el cuadro de la foto
-		for k in ({partido = 420, presenta = 60, nivel5 = 130, nivel25 = 130}.get(x[0], 45)):
+		for k in ({partido = 620, presenta = 60, gol = 640, nivel5 = 130, nivel25 = 130}.get(x[0], 45)):
 			await get_tree().process_frame
+		if x[0] == "gol":
+			# Un remate que termina en gol, en el momento del cartel.
+			var j: Juego = m.juego
+			var que := {que = "remate", destino = Vector3(-2.9, 1.7, 0)}
+			while j.acc.get("resultado", "") != "gol":
+				j.jugar(que, {curva = -0.5, potencia = 0.7, valido = true})
+			while not j.acc.get("dicho", false):
+				await get_tree().process_frame
+			for k in 32:
+				await get_tree().process_frame
 		RenderingServer.render_loop_enabled = true
 		await get_tree().process_frame
 		await RenderingServer.frame_post_draw

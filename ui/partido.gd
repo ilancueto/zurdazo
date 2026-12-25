@@ -91,6 +91,7 @@ static func vestir_carrera(j: Juego, p: Dictionary) -> void:
 	var mio := Partida.club(p.mio)
 	var otro := Partida.club(p.rival)
 	var hora := 2 if p.tipo != "liga" else absi(hash([Partida.c.temporada, Partida.c.fecha])) % 3
+	Sonido.club = mio.nombre
 	j.vestir(Juego.ropa_mia(mio, Partida.c.jugador), Juego.alternativa(mio, otro))
 	j.cancha.armar(sede(p), hora, otro if p.local else mio)
 
@@ -103,6 +104,7 @@ func arrancar_camino(n: int) -> void:
 	juego.at_fijo = Camino.atributos(n)
 	var c := Camino.capitulo(n)
 	juego.cancha.armar(c.club, c.hora, c.otro)
+	Sonido.club = c.club.nombre
 	juego.vestir(Juego.ropa_mia(c.club, Partida.c.jugador if Partida.hay_carrera() else {peinado = "jopo"}), Juego.alternativa(c.club, c.otro))
 	Sonido.toca("silbato")
 	juego.preparar(Camino.situacion(n))
@@ -177,6 +179,8 @@ func tramo() -> void:
 func _hinchada(segundos: float) -> void:
 	Sonido.animo = "arriba" if favor > contra else ("abajo" if favor < contra else "parejo")
 	Sonido.callar(segundos)
+	if Sonido.animo != "abajo":
+		Sonido.proximo = "nombre"
 
 
 func _pausa(s: float) -> void:

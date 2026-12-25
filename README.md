@@ -1,8 +1,13 @@
 # Zurdazo
 
-Juego de fútbol 3D: dibujás el tiro, el pase o la corrida con el dedo. Tiene dos modos: **Carrera**, desde la Metropolitana hasta la Copa de Campeones con clubes argentinos, y **El Camino**, 30 jugadas armadas a mano con tres estrellas cada una. Todo es gratis: en la tienda, "Conseguir" quiere decir que ya es tuyo. Sin compras, publicidad, energía, cuentas ni servidor.
+Juego de fútbol 3D: dibujás el tiro, el pase o la corrida con el dedo. Tiene dos modos: **Carrera**, con 400 equipos en 18 países, ascensos, copas y Mundial, y **El Camino**, 30 jugadas armadas a mano con tres estrellas cada una. Cada club juega en su estadio y su hinchada canta. Todo es gratis: en la tienda, "Conseguir" quiere decir que ya es tuyo. Sin compras, publicidad, energía, cuentas ni servidor.
 
-Hecho en Godot 4.8 con GDScript. Figuras, caras, texturas, estadios, sonidos y cánticos salen de los scripts de `herramientas/`: no hay nada bajado ni grabado.
+Hecho en Godot 4.8 con GDScript. Texturas, estadios, sonidos y cánticos salen de los scripts de `herramientas/`. Lo que viene de afuera es libre:
+
+- Cuerpos y caras: malla de [MakeHuman](http://www.makehumancommunity.org) (CC0).
+- Movimientos: base de capturas de [Carnegie Mellon](http://mocap.cs.cmu.edu), de uso libre. Los datos se obtuvieron de mocap.cs.cmu.edu, creada con fondos de NSF EIA-0196217.
+- Voces de la hinchada: cada sílaba la dice espeak-ng y `herramientas/canticos.py` la afina y arma el coro. Letras y melodías son propias.
+- Letras: Anton y Barlow (SIL Open Font License).
 
 ## Abrirlo y exportarlo
 
@@ -21,7 +26,7 @@ Hecho en Godot 4.8 con GDScript. Figuras, caras, texturas, estadios, sonidos y c
 | `herramientas/foto.tscn`, `pantallas.tscn` | Capturas de jugadas y de pantallas |
 | `web/pagina.html` | Página de carga y cuadro del código de respaldo |
 
-Para ajustar la dificultad: `core/arquero.gd` (`nivel`), `core/partida.gd` (`dificultad`, `suerte`, `falta_xp`). Los clubes están en `core/liga.gd` y también se editan dentro del juego. Los niveles de El Camino son la tabla `NIVELES` de `core/camino.gd`. La física de la pelota está en `core/vuelo.gd`.
+Para ajustar la dificultad: `core/arquero.gd` (`nivel`), `core/partida.gd` (`dificultad`, `suerte`, `falta_xp`). Los equipos están en `core/equipos.gd` y también se editan dentro del juego. Los niveles de El Camino son la tabla `NIVELES` de `core/camino.gd`. La física de la pelota está en `core/vuelo.gd`.
 
 ## Pruebas
 

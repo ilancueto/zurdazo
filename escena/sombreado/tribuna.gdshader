@@ -46,8 +46,8 @@ void fragment() {
 	vec3 persona = mix(g.rgb, g.rgb * tono * 1.05, m) * (0.82 + 0.3 * fract(a * 9.1));
 	float cubre = smoothstep(0.35, 0.6, g.a) * hay;
 	// De lejos cada butaca es apenas un punto del color de la remera, con la piel arriba.
-	vec3 punto = mix(tono * 0.72, vec3(0.55, 0.38, 0.28), 0.22) * (0.75 + 0.5 * fract(a * 9.1)) * (1.0 + 0.12 * salto);
-	vec3 medio = (k1 * 0.42 + k2 * 0.26 + vec3(0.2)) * 0.62;
+	vec3 punto = mix(tono * 0.92, vec3(0.6, 0.42, 0.32), 0.18) * (0.75 + 0.5 * fract(a * 9.1)) * (1.0 + 0.12 * salto);
+	vec3 medio = (k1 * 0.42 + k2 * 0.26 + vec3(0.2)) * 0.85;
 	vec3 c = mix(piso, persona, cubre * (1.0 - lejos));
 	c = mix(c, mix(punto, medio, smoothstep(2.0, 6.0, px)), hay * lejos * 0.94);
 	c *= mix(1.0, 0.62, sombra * smoothstep(0.0, 14.0, UV2.x));

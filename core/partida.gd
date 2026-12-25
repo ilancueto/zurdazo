@@ -33,7 +33,7 @@ static func nueva() -> Dictionary:
 		armario = Tienda.DE_ENTRADA.duplicate(),
 		usa = {botines = "b_clasico", pelotas = "p_clasica", festejos = "f_brazos"},
 		mejoras = [],
-		ajustes = {sonido = 0.8, publico = 0.6, calidad = -1, repeticiones = true},
+		ajustes = {sonido = 0.8, publico = 0.8, calidad = -1, repeticiones = true},
 		record_practica = 0,
 		carrera = {},
 	}

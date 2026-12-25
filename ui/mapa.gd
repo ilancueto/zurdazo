@@ -182,7 +182,7 @@ func paso(n: int) -> void:
 	var cap := Camino.capitulo(n)
 	m.juego.cancha.armar(cap.club, cap.hora, cap.otro)
 	m.posar("espalda" if n % 2 else "quieto", _ropa(n))
-	var c: VBoxContainer = m.bandeja("", Callable(), 0.56, cap.club)
+	var c: VBoxContainer = m.bandeja("", Callable(), 0.47, cap.club)
 	c.add_child(Kit.fila(16, [Kit.escudo(cap.club, 88), Kit.crece(Kit.colm(-2, [Kit.texto("%s, nivel %d" % [cap.nombre, n + 1], 26, Kit.GRIS, true), Kit.titulo(Camino.NIVELES[n][1], 48)]))]))
 	c.add_child(Kit.parrafo(Camino.NIVELES[n][2], 29, Kit.TINTA))
 	c.add_child(_pedidos(n, Partida.estrellas(n)))

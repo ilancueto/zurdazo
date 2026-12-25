@@ -54,7 +54,7 @@ func liga() -> void:
 
 func club(id: int, volver: Callable) -> void:
 	var x := Partida.club_libre(id)
-	m.juego.cancha.armar(x, id % 3)
+	m.juego.cancha.armar(x, 0)
 	m.ver_estadio()
 	var c: VBoxContainer = m.bandeja("", Callable(), 0.4, x)
 	c.add_child(Kit.fila(18, [Kit.escudo(x, 118), Kit.crece(Kit.colm(0, [Kit.titulo(x.nombre, 46), Kit.renglon((Partida.liga(id) if Partida.hay_carrera() else Equipos.liga(x.liga)).nombre, 27, Kit.GRIS)]))]))
