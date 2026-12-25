@@ -1,19 +1,71 @@
 class_name Mapa
 extends Pantalla
-## El Camino: el mapa de niveles, la previa de cada uno y el resultado.
+## El Camino: el mapa de niveles, con tu jugador parado donde va y el afiche de cada uno.
 
 
-func camino() -> void:
+## `abre`: nivel cuyo afiche se abre solo. `desde`: el nivel que acabás de pasar; tu jugador camina de uno al otro.
+func camino(abre := -1, desde := -1) -> void:
+	if not Partida.hay_heroe():
+		ir.call_deferred(m.historia.elegir)
+		return
 	m.sin_modelo()
 	var c: VBoxContainer = m.hoja("El Camino", Callable(), "mapa", m.estrellas_juntas())
 	var caja: ScrollContainer = m.pantalla.get_meta("lista")
+	var esta: Control = m.pantalla
 	var t := Tablero.new()
-	t.toca = func(n: int): ir(paso.bind(n))
+	t.toca = func(n: int): _tocar_nivel(n)
+	t.parado = desde if desde >= 0 else (abre if abre >= 0 else Partida.siguiente_nivel())
+	t.mi_cara = func(): ir(aspecto)
 	c.add_child(t)
 	var margen: MarginContainer = m.pantalla.get_meta("margen")
 	margen.add_theme_constant_override("margin_left", 0)
 	margen.add_theme_constant_override("margin_right", 0)
-	m.baja_a = func(): caja.scroll_vertical = int(t.lugar(Partida.siguiente_nivel()).y - caja.size.y * 0.55)
+	m.baja_a = func():
+		var ve := func(n: float): caja.scroll_vertical = int(t.punto(n).y - caja.size.y * 0.55)
+		ve.call(float(t.parado))
+		if abre < 0:
+			return
+		var tw := esta.create_tween()
+		if desde >= 0 and desde != abre:
+			tw.tween_interval(0.35)
+			tw.tween_method(func(u: float):
+				t.andar(u)
+				ve.call(u), float(desde), float(abre), 0.9).set_trans(Tween.TRANS_SINE)
+			tw.tween_callback(Sonido.toca.bind("toque"))
+		tw.tween_interval(0.25)
+		tw.tween_callback(func():
+			if m.pantalla == esta:
+				afiche(abre))
+
+
+## Mientras falte algo de la historia, los niveles nuevos esperan.
+func _tocar_nivel(n: int) -> void:
+	if n == Partida.siguiente_nivel() and Partida.falta_en_camino() != "":
+		m.historia.seguir()
+	else:
+		afiche(n)
+
+
+func afiche(n: int) -> void:
+	var p: Control = m.pantalla
+	if p.has_node("afiche"):
+		return
+	var a := Afiche.new(n, m.ir_camino.bind(n), func():
+		p.get_node("afiche").queue_free()
+		p.get_node("afiche").name = "viejo")
+	a.name = "afiche"
+	p.add_child(a)
+
+
+func aspecto() -> void:
+	var club := Partida.camino_club(Partida.siguiente_nivel())
+	m.juego.cancha.armar(Camino.POTRERO, 1, Camino.ESQUINA)
+	var viste := func(): m.posar("quieto", Juego.ropa_mia(club, Partida.h))
+	viste.call()
+	var c: VBoxContainer = m.bandeja("Tu jugador", func():
+		Partida.guardar()
+		ir(camino), 0.6, club)
+	m.carrera._rasgos(c, Partida.h, aspecto, viste)
 
 
 ## Cada capítulo es una cancha vista desde arriba; los niveles son los toques que van de un arco al otro.
@@ -22,6 +74,9 @@ class Tablero extends Control:
 	const PASTOS := [["9a7a4a", "8f7043"], ["6f9a45", "648d3d"], ["3f9a4c", "378c43"], ["1f6f4f", "1a6346"], ["37a05a", "2f9250"]]
 	const LADO := [-0.2, 0.17, 0.25, -0.08, -0.25, 0.05]
 	var toca: Callable
+	var mi_cara: Callable
+	var parado := 0
+	var _yo: Button
 	var _t := 0.0
 	var _boton_actual: Button
 
@@ -38,6 +93,21 @@ class Tablero extends Control:
 		var medio := minf(size.x, 900.0)
 		return Vector2(size.x / 2 + LADO[(i + k * 2) % LADO.size()] * medio, custom_minimum_size.y - k * ALTO - 420 - i * (ALTO - 640) / (ids.size() - 1))
 
+	## Un lugar entre dos niveles, por la misma curva que dibuja el pase.
+	func punto(v: float) -> Vector2:
+		var n := int(v)
+		if n + 1 >= Camino.NIVELES.size() or is_equal_approx(v, n):
+			return lugar(n)
+		var u := v - n
+		var a := lugar(n)
+		var b := lugar(n + 1)
+		var medio := (a + b) / 2 + (b - a).orthogonal() * (0.22 if n % 2 else -0.22)
+		return a.lerp(medio, u).lerp(medio.lerp(b, u), u)
+
+	func andar(v: float) -> void:
+		var u := v - floorf(v)
+		_yo.position = punto(v) + Vector2(-54, -168 - sin(u * PI) * 40.0)
+
 	func _ready() -> void:
 		var sigue := Partida.siguiente_nivel()
 		for k in Camino.CAPITULOS.size():
@@ -45,9 +115,10 @@ class Tablero extends Control:
 			var suma := 0
 			for n in Camino.de(k):
 				suma += Partida.estrellas(n).reduce(func(a, b): return a + b)
+			var club := Partida.camino_capitulo(k)
 			var cartel := Kit.panel(Kit.BLANCO, 16)
 			cartel.name = "cartel%d" % k
-			cartel.add_child(Kit.fila(14, [Kit.escudo(cap.club, 66), Kit.colm(-2, [Kit.cifra(cap.nombre, 38), Kit.fila(8, [Kit.estrella(true, 28), Kit.texto("%d de %d" % [suma, Camino.de(k).size() * 3], 25, Kit.GRIS, true)])])]))
+			cartel.add_child(Kit.fila(14, [Kit.escudo(club, 66) if club.size() else Kit.icono("candado", 50, Kit.GRIS), Kit.colm(-2, [Kit.cifra(cap.nombre, 38), Kit.fila(8, [Kit.estrella(true, 28), Kit.texto("%d de %d" % [suma, Camino.de(k).size() * 3], 25, Kit.GRIS, true)])])]))
 			add_child(cartel)
 		for n in Camino.NIVELES.size():
 			var abierto := Partida.nivel_abierto(n)
@@ -79,7 +150,43 @@ class Tablero extends Control:
 				_boton_actual = b
 				b.pivot_offset = Vector2(tam, tam) / 2
 			add_child(b)
+		for i in 2:
+			var f := Historia.foto(i)
+			if f and Partida.h.clubes.size() > i:
+				_pegar_foto(f, i)
+		_yo = Button.new()
+		_yo.name = "yo"
+		_yo.set_meta("clave", "mi jugador")
+		_yo.flat = true
+		_yo.size = Vector2(108, 108)
+		_yo.pressed.connect(func(): mi_cara.call())
+		_yo.add_child(Retrato.cara(Juego.ropa_mia(Partida.camino_club(parado), Partida.h), 108.0))
+		add_child(_yo)
 		_acomodar()
+
+	## La foto de la firma, pegada en el mapa como en un álbum.
+	func _pegar_foto(f: Texture2D, i: int) -> void:
+		var marco := Panel.new()
+		var s := Kit.caja(Color.WHITE, 4, 0)
+		s.shadow_color = Color(0, 0, 0, 0.35)
+		s.shadow_size = 10
+		marco.add_theme_stylebox_override("panel", s)
+		marco.mouse_filter = MOUSE_FILTER_IGNORE
+		marco.size = Vector2(256, 236)
+		marco.rotation = 0.07 if i else -0.08
+		marco.name = "foto%d" % i
+		var r := TextureRect.new()
+		r.texture = f
+		r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		r.position = Vector2(12, 12)
+		r.size = Vector2(232, 174)
+		r.mouse_filter = MOUSE_FILTER_IGNORE
+		marco.add_child(r)
+		var l := Kit.medio(Kit.texto("Mi primer club" if i == 0 else "El gran salto", 26, Kit.TINTA, true))
+		l.position = Vector2(0, 190)
+		l.size = Vector2(256, 40)
+		marco.add_child(l)
+		add_child(marco)
 
 	func _acomodar() -> void:
 		for h in get_children():
@@ -89,6 +196,13 @@ class Tablero extends Control:
 			elif nombre.begins_with("cartel"):
 				h.reset_size()
 				h.position = Vector2((size.x - h.size.x) / 2, custom_minimum_size.y - int(nombre.trim_prefix("cartel")) * ALTO - 236)
+			elif nombre.begins_with("foto"):
+				# Del otro lado del nivel con el que se firmó.
+				var n := Camino.PARTIDOS - 1 if nombre == "foto0" else Camino.SALTO - 1
+				var p := lugar(n)
+				h.position = Vector2(clampf(p.x + (110.0 if p.x < size.x / 2 else -366.0), 40.0, size.x - 296.0), p.y - 90)
+		if _yo:
+			andar(parado)
 		queue_redraw()
 
 	func _process(dt: float) -> void:
@@ -100,10 +214,10 @@ class Tablero extends Control:
 		var azar := RandomNumberGenerator.new()
 		var sigue := Partida.siguiente_nivel()
 		for k in Camino.CAPITULOS.size():
-			var cap: Dictionary = Camino.CAPITULOS[k]
+			var club := Partida.camino_capitulo(k)
 			var abajo := custom_minimum_size.y - k * ALTO
-			var c1 := Color(cap.club.c1)
-			var c2 := Color(cap.club.c2)
+			var c1 := Color(club.get("c1", "6f80b8"))
+			var c2 := Color(club.get("c2", "dfe5f5"))
 			azar.seed = 40 + k
 			# Tribunas alrededor, con su gente.
 			draw_rect(Rect2(0, abajo - ALTO, size.x, ALTO), Color("6b5a43") if k == 0 else Color("2a3357"))
@@ -157,68 +271,3 @@ class Tablero extends Control:
 			else:
 				for i in range(0, 24, 2):
 					draw_line(puntos[i], puntos[i + 1], Color(1, 1, 1, 0.75), 9, true)
-
-
-func _pedidos(n: int, prendidas: Array, nuevas := []) -> Control:
-	var v := Kit.col(10)
-	var pide := Camino.objetivos(n)
-	for i in 3:
-		var t := Kit.parrafo(Camino.texto(pide[i]), 30, Kit.TINTA)
-		t.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		var f := Kit.fila(16, [Kit.estrella(prendidas[i] > 0, 48), t])
-		if i in nuevas:
-			f.add_child(Kit.pastilla("Nueva", Kit.SOL, Kit.TINTA, 23))
-		var p := Kit.panel(Kit.NUBE, 14, 16)
-		p.add_child(f)
-		v.add_child(p)
-	return v
-
-
-func _ropa(n: int) -> Dictionary:
-	return Juego.ropa_mia(Camino.capitulo(n).club, Partida.c.jugador if Partida.hay_carrera() else {peinado = "jopo"})
-
-
-func paso(n: int) -> void:
-	var cap := Camino.capitulo(n)
-	m.juego.cancha.armar(cap.club, cap.hora, cap.otro)
-	m.posar("espalda" if n % 2 else "quieto", _ropa(n))
-	var c: VBoxContainer = m.bandeja("", Callable(), 0.47, cap.club)
-	c.add_child(Kit.fila(16, [Kit.escudo(cap.club, 88), Kit.crece(Kit.colm(-2, [Kit.texto("%s, nivel %d" % [cap.nombre, n + 1], 26, Kit.GRIS, true), Kit.titulo(Camino.NIVELES[n][1], 48)]))]))
-	c.add_child(Kit.parrafo(Camino.NIVELES[n][2], 29, Kit.TINTA))
-	c.add_child(_pedidos(n, Partida.estrellas(n)))
-	m.pie([Kit.fila(12, [Kit.boton_icono("mapa", ir.bind(camino), "nube", 112), Kit.crece(Kit.boton("Jugar", m.ir_camino.bind(n), "fuerte", 46))])])
-
-
-func fin_camino(r: Dictionary) -> void:
-	var n: int = r.nivel
-	var gol: bool = r.jugada.resultado == "gol"
-	var nuevas := range(3).filter(func(i): return r.estrellas[i] > r.antes[i])
-	if nuevas.size():
-		Sonido.toca("logro")
-	m.posar("brazos" if gol else "quieto", _ropa(n))
-	var c: VBoxContainer = m.bandeja("", Callable(), 0.6, Camino.capitulo(n).club)
-	var tiene := Partida.estrellas(n)
-	c.add_child(Kit.medio(Kit.titulo("¡Golazo!" if gol and r.estrellas.count(1) == 3 else ("¡Gol!" if gol else {atajada = "La atajó", palo = "¡Palo!", afuera = "Afuera", bloqueado = "La taparon", cortado = "Cortaron el pase", robada = "Te la sacaron"}.get(r.jugada.resultado, "Casi")), 78, Kit.AZUL if gol else Kit.CORAL)))
-	var f := Kit.fila(6)
-	f.alignment = BoxContainer.ALIGNMENT_CENTER
-	for i in 3:
-		var e := Kit.estrella(tiene[i] > 0, 118 if i != 1 else 146)
-		f.add_child(e)
-		if i in nuevas:
-			# Las estrellas nuevas caen de a una.
-			e.pivot_offset = e.custom_minimum_size / 2
-			e.scale = Vector2.ZERO
-			var tw := e.create_tween()
-			tw.tween_interval(0.25 + 0.28 * nuevas.find(i))
-			tw.tween_property(e, "scale", Vector2.ONE, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	c.add_child(f)
-	c.add_child(Kit.medio(Kit.parrafo("La pelota entró a %d km/h." % r.jugada.kmh if gol else "Probá de nuevo: los intentos no se gastan.", 28)))
-	c.add_child(_pedidos(n, tiene, nuevas))
-	var ultimo := n + 1 >= Camino.NIVELES.size()
-	if ultimo and gol:
-		c.add_child(Kit.medio(Kit.parrafo("Del potrero a campeón del mundo. Juntaste %d de %d estrellas." % [Partida.total_estrellas(), Camino.NIVELES.size() * 3], 30, Kit.AZUL)))
-	var sigue: bool = tiene[0] and not ultimo
-	m.pie([Kit.fila(12, [
-		Kit.boton_icono("mapa", ir.bind(camino), "nube", 112),
-		Kit.boton_icono("otra", m.ir_camino.bind(n), "nube", 112) if sigue else Kit.crece(Kit.boton("Otra vez", m.ir_camino.bind(n), "fuerte", 42)),
-	] + ([Kit.crece(Kit.boton("Siguiente", ir.bind(paso.bind(n + 1)), "fuerte", 42))] if sigue else []))])

@@ -8,6 +8,7 @@ signal terminada(resultado: Dictionary)
 signal pista(texto: String)
 signal fallada(resultado: String) ## se puede rebobinar: espera a rebobinar() o seguir()
 signal rebobinando(empieza: bool)
+signal elogio(texto: String, lugar: Vector3) ## una jugada bien hecha, para decirlo ahí mismo
 signal escena(que: String) ## un gol de otro: "gol" cuando entra, "fin" cuando termina
 
 enum {NADA, ESPERA, ACCION, ACOMODA, FESTEJO, REPETICION, ENTRADA, DECIDE, REBOBINA, ESCENA}
@@ -73,6 +74,9 @@ var _paneo := 0.0 ## cuánto giró la vista el dedo mientras se decide
 var _paneando := false
 var _foco := Vector3.ZERO
 var _cuadros := 0
+var tras_gol := "" ## qué sigue al gol: "" festejo y repetición; "corto" medio festejo; "portada" avisa enseguida y repite hasta cortar()
+var foto: ImageTexture ## tu último gol, para la tapa del diario
+var _sube := 0.0 ## cuánto se corre el cuadro porque la tapa del diario ocupa una parte
 var _fuera_de_escena := {} ## lo que se guarda mientras se muestra un gol de otro
 
 
@@ -190,8 +194,14 @@ static func ropa_mia(club: Dictionary, jugador := {}) -> Dictionary:
 	var b: Dictionary = Tienda.COSAS[Partida.d.usa.botines]
 	var out := ropa(club)
 	out.merge({piel = Partida.PIELES[jugador.get("piel", 1)], pelo = Partida.PELOS[jugador.get("pelo", 0)], numero = jugador.get("numero", 10), bot1 = b.c1, bot2 = b.c2,
-		peinado = jugador.get("peinado", "corto"), barba = jugador.get("barba", 0), cara = jugador.get("cara", 0)})
+		apellido = apellido(jugador.get("nombre", "")), peinado = jugador.get("peinado", "corto"), barba = jugador.get("barba", 0), cara = jugador.get("cara", 0)})
 	return out
+
+
+## Lo que va en la espalda: la última palabra del nombre.
+static func apellido(nombre: String) -> String:
+	var partes := nombre.strip_edges().split(" ", false)
+	return partes[-1].to_upper().left(12) if partes.size() else ""
 
 
 ## Cada número de cada club tiene siempre la misma cara.
@@ -206,6 +216,16 @@ func _otro(club: Dictionary, n: int) -> Dictionary:
 
 func atributos() -> Dictionary:
 	return Partida.atributos() if at_fijo.is_empty() else at_fijo
+
+
+## Deja la cancha vacía, esté pasando lo que esté pasando.
+func cortar() -> void:
+	estado = NADA
+	tras_gol = ""
+	_estela.visible = false
+	_avisos.clear()
+	_sube = 0.0
+	limpiar()
 
 
 func limpiar() -> void:
@@ -451,6 +471,8 @@ func _esperar() -> void:
 
 ## Qué se puede hacer ahora, en pocas palabras.
 func _consigna() -> String:
+	if leccion().size():
+		return leccion()[0]
 	match sit.tipo:
 		"libre": return "Tiro libre: por arriba de la barrera o con comba"
 		"penal": return "Penal: elegí el palo"
@@ -466,6 +488,12 @@ func _consigna() -> String:
 				return "Seguila: pase, gambeta o tiro"
 			return "Pase, gambeta o tiro"
 	return "Dibujá el tiro desde la pelota"
+
+
+## Lo que enseña este toque, si el nivel enseña algo: [qué decir, hacia dónde, comba, potencia].
+func leccion() -> Array:
+	var l: Array = sit.get("leccion", [])
+	return l[pases] if pases < l.size() else []
 
 
 func _atras() -> Vector3:
@@ -841,6 +869,8 @@ func _process(dt: float) -> void:
 				if a[1] == "patada":
 					_golpe = 0.4 + 0.6 * acc.fuerza
 				if a[1] == "gol":
+					if tras_gol == "portada":
+						_sacar_foto()
 					cancha.euforia(1.4)
 					Sonido.callar(3.2)
 					Sonido.proximo = "nombre"
@@ -857,18 +887,24 @@ func _process(dt: float) -> void:
 			reloj += dt
 			_ver(acc.arranque + acc.t_final + 1.0 + reloj)
 			_festejar(reloj)
-			if reloj > 3.0:
+			_correr_cuadro(0.58)
+			if reloj > (1.5 if tras_gol == "corto" else 3.0):
 				_despues_del_festejo()
 		REPETICION:
 			reloj += dt * 0.42
 			_pasar_cinta(_cuadro_en(1, reloj))
 			_camara_repeticion()
+			_correr_cuadro(0.34)
 			if _avisos.size() and _avisos[0][0] <= reloj:
 				var a: Array = _avisos.pop_front()
 				if a[1] in ["patada", "red", "palo", "pique"]:
 					Sonido.toca(a[1], 0.6)
 			if reloj > acc.arranque + acc.t_final + 0.75 or _cinta.is_empty() or reloj >= _cinta[-1][1]:
-				_fin()
+				if tras_gol == "portada" and _cinta.size():
+					_angulo_rep = (_angulo_rep + 1) % 3
+					reloj = maxf(0.0, acc.arranque - 0.3)
+				else:
+					_fin()
 		DECIDE:
 			if acc.que != "marca":
 				reloj += _dj
@@ -1022,6 +1058,10 @@ func _cerrar_accion() -> void:
 		if acc.resultado == "gol":
 			reloj = 0.0
 			estado = FESTEJO
+			_sube = 0.0
+			if tras_gol == "portada":
+				terminada.emit(_resultado())
+				tras_gol = "portada" # el partido ya terminó; esto sigue de fondo
 		else:
 			_fallo()
 		return
@@ -1031,6 +1071,7 @@ func _cerrar_accion() -> void:
 		return
 	# Llegó: la jugada sigue.
 	pases += 1
+	_elogiar()
 	for j: int in acc.get("pasados", {}):
 		rivales[j].fuera = true
 	volea = Jugada.es_volea(acc)
@@ -1708,6 +1749,8 @@ func _fin_escena() -> void:
 
 
 func _saltear() -> void:
+	if tras_gol == "portada":
+		return
 	if estado == FESTEJO and reloj > 0.25:
 		_despues_del_festejo()
 	elif estado == REPETICION and reloj > 0.15:
@@ -1715,15 +1758,16 @@ func _saltear() -> void:
 
 
 func _despues_del_festejo() -> void:
-	if not Partida.d.ajustes.repeticiones:
+	if tras_gol == "corto" or (tras_gol == "" and not Partida.d.ajustes.repeticiones):
 		_fin()
 		return
-	reloj = maxf(0.0, acc.arranque - 0.3)
 	_angulo_rep = randi() % 3
+	reloj = maxf(0.0, acc.arranque - 0.3)
 	cancha.sin_papelitos()
-	_avisos = _armar_avisos()
 	estado = REPETICION
-	aviso.emit("REPETICIÓN", "rep")
+	_avisos = _armar_avisos() if tras_gol == "" else []
+	if tras_gol == "":
+		aviso.emit("REPETICIÓN", "rep")
 
 
 ## No salió: si quedan rebobinadas, se ofrece volver; si no, sigue el partido.
@@ -1738,4 +1782,63 @@ func _fallo() -> void:
 func _fin() -> void:
 	estado = NADA
 	_estela.visible = false
-	terminada.emit({acc = acc, resultado = acc.resultado, mio = dueno == 0, asistencia = acc.resultado == "gol" and dueno != 0 and ultimo_pase == 0})
+	terminada.emit(_resultado())
+
+
+func _resultado() -> Dictionary:
+	return {acc = acc, resultado = acc.resultado, mio = dueno == 0, volea = volea, asistencia = acc.resultado == "gol" and dueno != 0 and ultimo_pase == 0}
+
+
+## Con la tapa del diario puesta, lo que importa va en la parte libre de la pantalla.
+func _correr_cuadro(cuanto: float) -> void:
+	if tras_gol != "portada":
+		return
+	_sube = move_toward(_sube, 1.0, get_process_delta_time() * 2.6)
+	var u := smoothstep(0.0, 1.0, _sube)
+	camara.transform = camara.transform.rotated_local(Vector3.RIGHT, -cuanto * u) if _vertical() else camara.transform.rotated_local(Vector3.UP, -0.24 * u)
+
+
+## El cuadro en que entra la pelota, recortado alrededor del arco.
+func _sacar_foto() -> void:
+	foto = null
+	if DisplayServer.get_name() == "headless":
+		return
+	var centro := camara.unproject_position(Vector3(acc.cruce.x * 0.5, 1.0, 0))
+	await RenderingServer.frame_post_draw
+	if is_inside_tree():
+		var arco := camara.unproject_position(Vector3(3.66, 0, 0)).distance_to(camara.unproject_position(Vector3(-3.66, 0, 0)))
+		var visto := get_viewport().get_visible_rect().size
+		foto = recorte(get_viewport(), centro, clampf(arco * 1.25 / minf(visto.x, visto.y), 0.35, 1.0))
+
+
+## Un pedazo de 4:3 de lo que se está viendo. `ancho`: qué parte del lado corto de la pantalla ocupa.
+static func recorte(v: Viewport, centro: Vector2, ancho: float) -> ImageTexture:
+	var img := v.get_texture().get_image()
+	if img == null or img.is_empty():
+		return null
+	var tam := Vector2(img.get_size())
+	var visto := v.get_visible_rect().size
+	var w := minf(tam.x, tam.y) * ancho
+	var caja := Vector2(w, w * 0.75)
+	var p := (centro * tam / visto - caja / 2.0).clamp(Vector2.ZERO, tam - caja)
+	img = img.get_region(Rect2i(Vector2i(p), Vector2i(caja)))
+	img.resize(560, 420, Image.INTERPOLATE_BILINEAR)
+	img.convert(Image.FORMAT_RGB8)
+	return ImageTexture.create_from_image(img)
+
+
+const ELOGIOS := ["¡Bien ahí!", "¡Redonda!", "¡Eso!", "¡Qué clase!"]
+
+
+func _elogiar() -> void:
+	var largo: float = acc.camino[0].distance_to(acc.camino[-1])
+	var texto: String = ELOGIOS[pases % ELOGIOS.size()]
+	if acc.que == "conducir":
+		if acc.get("pasados", {}).is_empty():
+			return
+		texto = "¡Quedó pagando!"
+	elif Jugada.es_volea(acc):
+		texto = "¡Servida!"
+	elif largo > 15.0:
+		texto = "¡Qué pase!"
+	elogio.emit(texto, acc.camino[-1] * Vector3(1, 0, 1) + Vector3(0, 2.7, 0))

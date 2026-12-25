@@ -93,6 +93,10 @@ func _init(a: Dictionary) -> void:
 			["bot1", Color(a.get("bot1", "1b1b1f"))], ["bot2", Color(a.get("bot2", "ffffff"))], ["guantes", Color(a.get("guantes", "ffffff"))],
 			["dibujo", int(a.get("dibujo", 0))], ["numero", int(a.get("numero", 0))], ["larga", arquero], ["tinta", tinta(a)], ["digitos", preload("res://arte/numeros.png")]]:
 		_mat_cuerpo.set_shader_parameter(par[0], par[1])
+	_mat_cuerpo.set_shader_parameter("traje", a.has("traje"))
+	if a.get("apellido", "") != "":
+		_mat_cuerpo.set_shader_parameter("con_nombre", true)
+		_mat_cuerpo.set_shader_parameter("nombre", Letras.de(a.apellido))
 	_mat_cuerpo.set_shader_parameter("con_escudo", a.has("escudo"))
 	if a.has("escudo"):
 		Escudos.vestir(_mat_cuerpo, a.escudo)

@@ -37,11 +37,21 @@ func _init(j: Juego) -> void:
 
 
 func _pantalla_gigante() -> void:
-	if modo == "carrera" and not prox.is_empty():
-		var a := Partida.club(prox.mio)
-		var b := Partida.club(prox.rival)
+	var x := equipos()
+	if not x.is_empty():
+		var a: Dictionary = x.mio
+		var b: Dictionary = x.otro
 		var yo := favor + adelanto
-		juego.cancha.estadio.marcador("%s %d-%d %s" % ([a.sigla, yo, contra, b.sigla] if prox.local else [b.sigla, contra, yo, a.sigla]))
+		juego.cancha.estadio.marcador("%s %d-%d %s" % ([a.sigla, yo, contra, b.sigla] if x.local else [b.sigla, contra, yo, a.sigla]))
+
+
+## {mio, otro, local}: los dos equipos del partido, sea de la carrera o de El Camino. Vacío si no es un partido.
+func equipos() -> Dictionary:
+	if modo == "camino" and not Camino.partido(paso).is_empty():
+		return {mio = Partida.camino_club(paso), otro = Partida.camino_rival(paso), local = Partida.camino_local(paso)}
+	if modo == "carrera" and not prox.is_empty():
+		return {mio = Partida.club(prox.mio), otro = Partida.club(prox.rival), local = prox.local}
+	return {}
 
 
 func vivo() -> bool:
@@ -96,20 +106,72 @@ static func vestir_carrera(j: Juego, p: Dictionary) -> void:
 	j.cancha.armar(sede(p), hora, otro if p.local else mio)
 
 
+var _resumenes: Array = [] ## las jugadas de este nivel que ya terminaron en gol
+
+
+## Viste la cancha y deja todo listo; la primera jugada empieza con `seguir_camino`.
 func arrancar_camino(n: int) -> void:
 	modo = "camino"
 	juego.rebobinadas = -1
 	paso = n
 	tanda = {}
+	prox = {}
+	_resumenes = []
+	adelanto = 0
 	juego.memoria = []
 	juego.at_fijo = Camino.atributos(n)
-	var c := Camino.capitulo(n)
-	juego.cancha.armar(c.club, c.hora, c.otro)
-	Sonido.club = c.club.nombre
-	juego.vestir(Juego.ropa_mia(c.club, Partida.c.jugador if Partida.hay_carrera() else {peinado = "jopo"}), Equipos.alternativa(c.club, c.otro))
-	Sonido.toca("silbato")
-	juego.preparar(Camino.situacion(n))
+	var p := Camino.partido(n)
+	favor = p.get("favor", 0)
+	contra = p.get("contra", 0) - int(p.get("visto", false))
+	minuto = maxi(1, p.minutos[0] - 14) if p.get("visto", false) else (p.minutos[0] if p.size() else 0)
+	var mio := Partida.camino_club(n)
+	var otro := Partida.camino_rival(n)
+	juego.cancha.armar(Partida.camino_sede(n), Camino.capitulo(n).hora if n >= Camino.EN_EL_CLUB else 1, otro if Partida.camino_local(n) else mio, 0.94 if n < Camino.EN_EL_CLUB or n >= 12 else (0.06 if n < Camino.PARTIDOS else 0.4))
+	Sonido.club = mio.nombre
+	juego.vestir(Juego.ropa_mia(mio, Partida.h), Equipos.alternativa(mio, otro))
 	cambio.emit()
+
+
+func seguir_camino() -> void:
+	Sonido.toca("silbato")
+	var p := Camino.partido(paso)
+	if _resumenes.is_empty() and p.get("visto", false):
+		await _gol_ajeno(true)
+		if not vivo():
+			return
+	var k := _resumenes.size()
+	if p.size():
+		minuto = p.minutos[k]
+	juego.tras_gol = "portada" if k == Camino.jugadas(paso) - 1 else "corto"
+	juego.memoria = []
+	juego.preparar(Camino.situacion(paso, k))
+	cambio.emit()
+
+
+func _termino_camino(r: Dictionary) -> void:
+	if r.resultado != "gol":
+		# Eligió dejarla así: vuelve al mapa.
+		_soltar_camino()
+		termino.emit({modo = "camino", nivel = paso, salir = true})
+		return
+	_resumenes.append(Camino.resumen(r.acc, r.acc.curva, r.mio, juego.toques_pase, juego.corridas, r.volea))
+	favor += 1
+	cambio.emit()
+	if _resumenes.size() < Camino.jugadas(paso):
+		seguir_camino()
+		return
+	var e := Camino.evaluar(paso, _resumenes)
+	var antes := Partida.estrellas(paso).duplicate()
+	Partida.anotar_estrellas(paso, e)
+	var x := equipos()
+	_soltar_camino()
+	termino.emit({modo = "camino", nivel = paso, estrellas = e, antes = antes, jugadas = _resumenes, favor = favor, contra = contra, equipos = x, salir = false})
+
+
+func _soltar_camino() -> void:
+	modo = ""
+	juego.at_fijo = {}
+	juego.tras_gol = ""
 
 
 func arrancar_practica() -> void:
@@ -132,7 +194,7 @@ const PRUEBA := [
 ]
 const PUNTOS := {gol = 10, atajada = 4, palo = 4}
 const PREDIO := {nombre = "La prueba", sigla = "PRU", c1 = "f4f4f0", c2 = "1f4fd8", dibujo = 9, short = "14213d", medias = "f4f4f0", tinta = "14213d", simbolo = "estrella", marco = 2, cabe = 3, forma = "tribunas", estadio = "Predio Las Palmeras", ciudad = "La prueba"}
-const PECHERAS := {nombre = "Pecheras", sigla = "PEC", c1 = "ff7a1a", c2 = "17181c", dibujo = 0, simbolo = "estrella", marco = 2}
+const PECHERAS := Camino.PECHERAS
 
 
 static func maximo_prueba() -> int:
@@ -231,7 +293,7 @@ func _gol_ajeno(de_ellos: bool) -> void:
 			contra += 1
 			Sonido.toca("bronca")
 			_hinchada(6.0)
-			relato.emit("Gol de " + Partida.club(prox.rival).nombre, minuto, "mal", "")
+			relato.emit("Gol de " + equipos().otro.nombre, minuto, "mal", "")
 		else:
 			favor += 1
 			Sonido.toca("gol")
@@ -256,15 +318,7 @@ func _pausa(s: float) -> void:
 func _termino_chance(r: Dictionary) -> void:
 	adelanto = 0
 	if modo == "camino":
-		var j := {resultado = r.resultado, kmh = 0}
-		if r.acc.que == "remate":
-			j = Camino.resumen(r.acc, r.acc.curva, r.mio, juego.toques_pase, juego.corridas)
-		var e := Camino.evaluar(paso, j)
-		var antes := Partida.estrellas(paso).duplicate()
-		Partida.anotar_estrellas(paso, e)
-		modo = ""
-		juego.at_fijo = {}
-		termino.emit({modo = "camino", nivel = paso, estrellas = e, antes = antes, jugada = j})
+		_termino_camino(r)
 		return
 	if modo == "practica":
 		if r.resultado == "gol":
@@ -399,5 +453,5 @@ func abandonar() -> void:
 	tanda = {}
 	juego._fin_escena()
 	juego.at_fijo = {}
-	juego.estado = Juego.NADA
-	juego.limpiar()
+	juego.cortar()
+	juego.escena.emit("fin") # si se estaba viendo un gol ajeno, que nadie lo siga esperando

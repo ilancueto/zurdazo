@@ -17,6 +17,9 @@ var mapa := Mapa.new(self)
 var carrera := Carrera.new(self)
 var mundo := Mundo.new(self)
 var vestuario := Vestuario.new(self)
+var historia := Historia.new(self)
+var cada_cuadro := Callable() ## la escena propia de una pantalla: mueve sus figuras y la cámara
+var al_irse := Callable() ## lo que hay que levantar al dejarla
 
 var _vista := "jugador" ## "jugador", "aire" o "" (la cámara la maneja otro)
 var _pose := "quieto"
@@ -86,13 +89,13 @@ func calidad() -> void:
 
 ## El club que viste la interfaz: el tuyo, o el del capítulo donde vas en El Camino.
 func club_de_la_casa() -> Dictionary:
-	return Partida.club() if Partida.hay_carrera() else Camino.capitulo(Partida.siguiente_nivel()).club
+	return Partida.club() if Partida.hay_carrera() else Partida.camino_club(Partida.siguiente_nivel())
 
 
 func escenario() -> void:
 	var c := club_de_la_casa()
 	Sonido.club = c.nombre
-	juego.vestir(Juego.ropa_mia(c, Partida.c.jugador if Partida.hay_carrera() else {peinado = "jopo"}), c)
+	juego.vestir(Juego.ropa_mia(c, Partida.yo()), c)
 	juego.cancha.armar(c, 1)
 
 
@@ -140,6 +143,8 @@ func _process(dt: float) -> void:
 	var cam := juego.camara
 	if _presenta >= 0.0:
 		_ver_presentacion(dt)
+	elif not cada_cuadro.is_null():
+		cada_cuadro.call(dt)
 	elif _vista == "aire":
 		cam.keep_aspect = Camera3D.KEEP_WIDTH if vertical() else Camera3D.KEEP_HEIGHT
 		cam.fov = 40.0 if vertical() else 44.0
@@ -179,6 +184,9 @@ func ir(cual: Callable) -> void:
 		bajado = pantalla.get_meta("lista").scroll_vertical
 	actual = cual
 	baja_a = Callable()
+	_dejar_escena()
+	if juego.tras_gol == "portada" and cual.get_method() != "portada":
+		juego.cortar()
 	if pantalla:
 		pantalla.queue_free()
 		pantalla = null
@@ -190,11 +198,18 @@ func ir(cual: Callable) -> void:
 		await get_tree().process_frame
 		if not is_instance_valid(s):
 			return
-		if bajado:
+		if not baja_a.is_null():
+			baja_a.call()
+		else:
 			# Se rehízo la misma pantalla: queda donde estaba.
 			s.scroll_vertical = bajado
-		else:
-			baja_a.call()
+
+
+func _dejar_escena() -> void:
+	cada_cuadro = Callable()
+	if not al_irse.is_null():
+		al_irse.call()
+		al_irse = Callable()
 
 
 func nueva(modal := false) -> Control:
@@ -371,6 +386,8 @@ class Fondo extends Control:
 # --- Jugar ---
 
 func _a_la_cancha() -> void:
+	_dejar_escena()
+	juego.cortar()
 	juego.cancha.desde_el_aire(false)
 	if pantalla:
 		pantalla.queue_free()
@@ -396,9 +413,14 @@ func ir_prueba(jugador: Dictionary) -> void:
 
 func ir_camino(n: int) -> void:
 	_a_la_cancha()
-	_poner_hud()
 	partido.arrancar_camino(n)
-	Sonido.ambiente(true, juego.cancha.nivel / 3.0)
+	Sonido.ambiente(true, juego.cancha.nivel / 3.0 if n >= Camino.PARTIDOS else 0.2)
+	# Los debuts y la final se presentan como corresponde; una vez alcanza.
+	if n in [Camino.PARTIDOS, 12, Camino.SALTO, Camino.SELECCION, Camino.NIVELES.size() - 1] and not Partida.estrellas(n)[0]:
+		_presentar("%s, minuto %d" % [Camino.capitulo(n).nombre, partido.minuto], partido.seguir_camino)
+	else:
+		_poner_hud()
+		partido.seguir_camino()
 
 
 func ir_partido() -> void:
@@ -406,7 +428,7 @@ func ir_partido() -> void:
 	partido.arrancar_carrera()
 	Sonido.ambiente(true, juego.cancha.nivel / 3.0)
 	Sonido.cantar("nombre")
-	_presentar()
+	_presentar("%s, %s" % [partido.prox.titulo, partido.prox.ronda.to_lower()], partido.tramo)
 
 
 var _foto: Array = [] ## el plantel detrás tuyo en la pantalla del final
@@ -447,17 +469,21 @@ var _filas: Array = [] ## los equipos saliendo a la cancha
 
 
 ## Vuelo sobre el estadio con el nombre y los dos equipos. Se saltea tocando.
-func _presentar() -> void:
+var _tras_presentar := Callable()
+
+
+func _presentar(renglon: String, luego: Callable) -> void:
+	_tras_presentar = luego
 	var p := nueva(true)
 	_presenta = 0.0
 	juego.cancha.desde_el_aire(true)
 	p.gui_input.connect(func(e: InputEvent):
 		if e is InputEventMouseButton and e.pressed:
 			_presenta = maxf(_presenta, PRESENTA))
-	var x := partido.prox
-	var sede := Partido.sede(x)
-	var mio := Partida.club(x.mio)
-	var rival := Partida.club(x.rival)
+	var x := partido.equipos()
+	var sede: Dictionary = juego.cancha.estadio.club
+	var mio: Dictionary = x.mio
+	var rival: Dictionary = x.otro
 	var c := Kit.col(0)
 	p.add_child(c)
 	c.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
@@ -467,7 +493,7 @@ func _presentar() -> void:
 		c.anchor_left = 0.2
 		c.anchor_right = 0.8
 	var arriba := Kit.panel(Kit.HONDO, 18, 0)
-	arriba.add_child(Kit.medio(Kit.texto("%s, %s" % [x.titulo, x.ronda.to_lower()], 28, Color.WHITE, true)))
+	arriba.add_child(Kit.medio(Kit.texto(renglon, 28, Color.WHITE, true)))
 	var lin := Kit.fila(6)
 	for q: Dictionary in ([mio, rival] if x.local else [rival, mio]):
 		lin.add_child(Kit.crece(Kit.col(8, [Kit.escudo(q, 130), Kit.medio(Kit.renglon(q.nombre, 32, Kit.TINTA, true))])))
@@ -514,7 +540,7 @@ func _ver_presentacion(dt: float) -> void:
 			pantalla.queue_free()
 			pantalla = null
 		_poner_hud()
-		partido.tramo()
+		_tras_presentar.call()
 
 
 func _poner_hud() -> void:
@@ -526,7 +552,7 @@ func _poner_hud() -> void:
 		partido.abandonar()
 		_sacar_hud()
 		_a_los_menus()
-		if era == "camino":
+		if era in ["camino", ""]:
 			ir(mapa.camino)
 		elif era == "prueba":
 			ir(carrera.crear)
@@ -548,12 +574,23 @@ func _a_los_menus() -> void:
 
 
 func _resumen(r: Dictionary) -> void:
+	if r.modo == "camino" and not r.salir:
+		# El festejo sigue solo; la tapa del diario le sube por encima.
+		var esta := hud
+		for i in 40:
+			await get_tree().process_frame
+			while juego.pausa:
+				await get_tree().process_frame
+		if juego.tras_gol == "portada" and hud == esta:
+			_sacar_hud()
+			_a_los_menus()
+			ir(historia.portada.bind(r))
+		return
 	_sacar_hud()
-	juego.estado = Juego.NADA
-	juego.limpiar()
+	juego.cortar()
 	_a_los_menus()
 	match r.modo:
-		"camino": ir(mapa.fin_camino.bind(r))
+		"camino": ir(mapa.camino)
 		"practica": ir(carrera.fin_practica.bind(r))
 		"prueba": carrera.fin_prueba(r)
 		_: ir(carrera.fin_partido.bind(r))
@@ -593,6 +630,12 @@ func _espiar() -> void:
 		JavaScriptBridge.eval("window.zurdazo_orden=''", true)
 		Partida.empezar({nombre = "Lauti Bravo", numero = 10, piel = 1, pelo = 0, peinado = "jopo", barba = 1, cara = 0, pais = "Argentina"}, 60)
 		ir_partido()
+	if str(JavaScriptBridge.eval("window.zurdazo_orden||''", true)) == "historia":
+		JavaScriptBridge.eval("window.zurdazo_orden=''", true)
+		Partida.empezar_camino({nombre = "", numero = 22, piel = 1, pelo = 0, peinado = "jopo", barba = 1, cara = 0, pais = "Argentina"})
+		for n in Camino.PARTIDOS:
+			Partida.anotar_estrellas(n, [1, 1, 0])
+		historia.seguir()
 	if str(JavaScriptBridge.eval("window.zurdazo_orden||''", true)) == "tanda" and partido.modo == "carrera":
 		JavaScriptBridge.eval("window.zurdazo_orden=''", true)
 		partido.prox.tipo = "nacional"

@@ -8,6 +8,7 @@ var juego: Juego
 var partido: Partido
 var _marcador := HBoxContainer.new()
 var _puntos := Puntos.new()
+var _pide := Kit.col(0) ## las dos estrellas difíciles, debajo del marcador
 var _pista := Label.new()
 var _cinta := Control.new() ## la banda que cruza la pantalla con goles y relatos
 var _pausa: Control
@@ -37,7 +38,7 @@ func _ready() -> void:
 	_marcador.add_theme_constant_override("separation", 0)
 	_marcador.alignment = BoxContainer.ALIGNMENT_CENTER
 	arriba.add_child(Kit.hueco(84))
-	var medio := Kit.crece(Kit.col(6, [_marcador, _puntos]))
+	var medio := Kit.crece(Kit.col(6, [_marcador, _puntos, _pide]))
 	_puntos.size_flags_horizontal = SIZE_SHRINK_CENTER
 	arriba.add_child(medio)
 	var b := Kit.boton_icono("pausa", _pausar, "claro", 84)
@@ -76,6 +77,7 @@ func _ready() -> void:
 	add_child(_cinta)
 	juego.pista.connect(func(t): _pista.text = t)
 	juego.aviso.connect(_aviso)
+	juego.elogio.connect(_elogiar)
 	juego.fallada.connect(_ofrecer)
 	juego.rebobinando.connect(func(si): _vhs.visible = si)
 	partido.cambio.connect(actualizar)
@@ -108,7 +110,10 @@ func actualizar() -> void:
 		_marcador.add_child(_tramo(Kit.BLANCO, [Kit.texto(Partido.PRUEBA[va / 3].nombre, 27, Kit.TINTA, true), Kit.texto("%d de 3" % (va % 3 + 1), 25, Kit.GRIS)], 14))
 		_puntos.poner([partido.hechas.map(func(x): return int(x == 10)), partido.total], "chances")
 		return
-	if partido.modo == "camino":
+	for h in _pide.get_children():
+		h.queue_free()
+	var x := partido.equipos()
+	if partido.modo == "camino" and x.is_empty():
 		var col := Kit.col(0)
 		var tiene := Partida.estrellas(partido.paso)
 		var pide := Camino.objetivos(partido.paso)
@@ -119,11 +124,11 @@ func actualizar() -> void:
 		_marcador.add_child(_tramo(Kit.BLANCO, [col], 14))
 		_puntos.visible = false
 		return
-	if partido.prox.is_empty():
+	if x.is_empty():
 		return
-	var mio := Partida.club(partido.prox.mio)
-	var otro := Partida.club(partido.prox.rival)
-	var l: bool = partido.prox.local
+	var mio: Dictionary = x.mio
+	var otro: Dictionary = x.otro
+	var l: bool = x.local
 	var a := mio if l else otro
 	var b := otro if l else mio
 	_marcador.add_child(_equipo(a, true))
@@ -131,6 +136,15 @@ func actualizar() -> void:
 	_marcador.add_child(_equipo(b, false))
 	if partido.tanda.is_empty():
 		_marcador.add_child(_tramo(Kit.SOL, [Kit.texto("%d'" % partido.minuto, 29, Kit.TINTA, true)], 12))
+		if partido.modo == "camino":
+			_puntos.visible = false
+			var tiene := Partida.estrellas(partido.paso)
+			for i in [1, 2]:
+				var t := Kit.contorno(Kit.texto(Camino.texto(Camino.objetivos(partido.paso)[i]), 27, Color.WHITE, true), 12)
+				var f := Kit.fila(8, [Kit.estrella(tiene[i] > 0, 30), t])
+				f.alignment = BoxContainer.ALIGNMENT_CENTER
+				_pide.add_child(f)
+			return
 		_puntos.poner([partido.hechas, partido.total], "chances")
 	else:
 		_puntos.poner([partido.tanda.mios, partido.tanda.suyos], "tanda")
@@ -174,10 +188,29 @@ func _aviso(t: String, tono: String) -> void:
 		_pasar_cinta(t, "", Kit.HONDO, Color.WHITE, 60, 0.9)
 		return
 	var gol := tono == "bien"
-	var dice := ""
-	if gol and juego.acc.get("que", "") == "remate":
-		dice = "%d km/h" % roundi(juego.acc.rapidez * 3.6)
-	_pasar_cinta(t, dice, Kit.SOL if gol else Kit.BLANCO, Kit.TINTA, 170 if gol and t.length() < 9 else 88, 1.25 if gol else 0.85)
+	if gol:
+		await get_tree().process_frame # la foto del diario sale sin la banda
+	_pasar_cinta(t, "", Kit.SOL if gol else Kit.BLANCO, Kit.TINTA, 170 if gol and t.length() < 9 else 88, 1.25 if gol else 0.85)
+
+
+## Una palabra que flota donde pasó la jugada.
+func _elogiar(t: String, lugar: Vector3) -> void:
+	if juego.camara.is_position_behind(lugar):
+		return
+	var l := Kit.contorno(Kit.cifra(t, 50, Kit.SOL), 18)
+	add_child(l)
+	l.reset_size()
+	l.pivot_offset = l.size / 2
+	l.rotation = -0.06
+	l.scale = Vector2(0.3, 0.3)
+	# Sigue al punto aunque la cámara se mueva.
+	var tw := create_tween()
+	tw.tween_method(func(u: float):
+		var p := juego.camara.unproject_position(lugar)
+		l.position = (p - l.size / 2 - Vector2(0, 60.0 * u)).clamp(Vector2(16, 210), size - l.size - Vector2(16, 200))
+		l.scale = Vector2.ONE * (minf(1.0, u * 9.0) + 0.25 * sin(clampf(u * 6.0, 0, 1) * PI))
+		l.modulate.a = 1.0 - smoothstep(0.75, 1.0, u), 0.0, 1.0, 1.3)
+	tw.tween_callback(l.queue_free)
 
 
 func _contar(t: String, minuto: int, tono: String, detalle: String) -> void:
@@ -219,11 +252,9 @@ func _pasar_cinta(t: String, dice: String, fondo: Color, tinta: Color, tam: int,
 func _club_mio() -> Dictionary:
 	if partido.modo == "prueba":
 		return Partido.PREDIO
-	if partido.modo == "camino":
-		return Camino.capitulo(partido.paso).club
 	if partido.modo == "carrera":
 		return Partida.club(partido.prox.mio)
-	return Partida.club() if Partida.hay_carrera() else Camino.capitulo(Partida.siguiente_nivel()).club
+	return Partida.camino_club(partido.paso) if partido.modo == "camino" or not Partida.hay_carrera() else Partida.club()
 
 
 ## Erraste: volver al momento antes de patear, o seguir.

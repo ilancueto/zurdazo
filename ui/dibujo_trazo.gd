@@ -40,6 +40,7 @@ func soltar() -> void:
 func _process(dt: float) -> void:
 	var antes := _numerados
 	_numerados = juego != null and juego.estado == Juego.ESPERA and juego.sit.get("tipo", "") == "jugada"
+	_ensena(dt)
 	if _numerados or antes:
 		queue_redraw()
 	if apaga < 1.0 and apaga > 0.0:
@@ -81,9 +82,79 @@ func _grueso() -> float:
 	return 0.62 if _numerados else 1.0
 
 
+# --- La mano que enseña ---
+
+var _camino_mano := PackedVector2Array()
+var _mano_t := 0.0
+
+
+## Mientras no toques nada, una mano repite el trazo que hay que hacer.
+func _ensena(dt: float) -> void:
+	var l: Array = juego.leccion() if juego and juego.estado == Juego.ESPERA and not juego._dibujando else []
+	if l.is_empty():
+		if _camino_mano.size():
+			_camino_mano.clear()
+			queue_redraw()
+		_mano_t = 0.0
+		return
+	_mano_t += dt
+	var meta: Vector3 = juego.gente[l[1] + 1].fig.position + Vector3(0, 0.4, 0) if l[1] is int else Vector3(l[1][0], l[1][1], l[1][2])
+	var a := juego.camara.unproject_position(juego.pelota.position)
+	var b := juego.camara.unproject_position(meta)
+	# La misma panza que después lee Trazo: 0,28 del largo es comba entera.
+	var lado := Vector2(-(b - a).y, (b - a).x) * 0.56 * float(l[2])
+	_camino_mano.clear()
+	for i in 21:
+		var u := i / 20.0
+		_camino_mano.append(a.lerp(b, u) + lado * 2.0 * u * (1.0 - u))
+	queue_redraw()
+
+
+func _dibujar_mano() -> void:
+	var l: Array = juego.leccion()
+	if l.is_empty():
+		return
+	var tarda := lerpf(1.3, 0.55, float(l[3])) # más potencia, más rápido
+	var v := fmod(_mano_t, tarda + 0.95) - 0.35
+	var u := clampf(v / tarda, 0.0, 1.0)
+	u = u * u * (3.0 - 2.0 * u)
+	var n := _camino_mano.size()
+	for i in n:
+		var ya := float(i) / (n - 1) <= u
+		draw_circle(_camino_mano[i], 9.0 if ya else 7.0, Color(Kit.NOCHE, 0.55), true, -1, true)
+		draw_circle(_camino_mano[i], 6.5 if ya else 4.5, Kit.SOL if ya else Color(1, 1, 1, 0.9), true, -1, true)
+	var i := mini(int(u * (n - 1)), n - 2)
+	var p := _camino_mano[i].lerp(_camino_mano[i + 1], u * (n - 1) - i)
+	var a := smoothstep(-0.35, -0.1, v) * (1.0 - smoothstep(tarda + 0.35, tarda + 0.6, v))
+	var apoya := v > -0.05 and v < tarda + 0.2
+	if apoya:
+		draw_arc(p, 26.0, 0, TAU, 32, Color(1, 1, 1, 0.8), 5.0, true)
+	_mano(p + (Vector2.ZERO if apoya else Vector2(8, 14)), a)
+
+
+## Una mano con el índice estirado; `p` es la yema.
+func _mano(p: Vector2, a: float) -> void:
+	draw_set_transform(p, -0.42, Vector2(1.25, 1.25))
+	for capa: Array in [[Kit.TINTA, 5.0], [Color.WHITE, 0.0]]:
+		var g: float = capa[1]
+		var c := Color(capa[0], a)
+		# [desde, hasta, grosor]: índice, otros tres dedos doblados, pulgar y palma.
+		for x: Array in [[Vector2(0, 9), Vector2(0, 62), 9.0], [Vector2(17, 44), Vector2(17, 72), 8.5], [Vector2(33, 48), Vector2(33, 74), 8.0], [Vector2(47, 55), Vector2(47, 78), 7.0], [Vector2(-24, 62), Vector2(-4, 88), 8.5]]:
+			draw_line(x[0], x[1], c, (x[2] + g) * 2.0, true)
+			draw_circle(x[0], x[2] + g, c, true, -1, true)
+			draw_circle(x[1], x[2] + g, c, true, -1, true)
+		draw_style_box(Kit.caja(c, 20, 0), Rect2(-10 - g, 58 - g, 65 + g * 2, 60 + g * 2))
+	for x in [9.0, 25.0, 40.0]:
+		draw_line(Vector2(x, 62), Vector2(x, 80), Color(Kit.TINTA, 0.35 * a), 2.5, true)
+	draw_style_box(Kit.caja(Color(Kit.AZUL, a), 8, 0), Rect2(-13, 116, 71, 26))
+	draw_set_transform(Vector2.ZERO)
+
+
 func _draw() -> void:
 	if _numerados:
 		_compañeros()
+	if _camino_mano.size():
+		_dibujar_mano()
 	if puntos.size() < 2:
 		return
 	var a := apaga if apaga < 1.0 else 1.0

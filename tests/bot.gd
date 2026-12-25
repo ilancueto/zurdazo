@@ -146,31 +146,70 @@ func tienda_entera() -> void:
 		revisar(P.tiene(id), "no quedó conseguida " + id)
 
 
-## Recorre los primeros niveles de El Camino por la interfaz.
+## Juega la historia de El Camino por la interfaz, hasta debutar en Primera.
 func el_camino() -> void:
-	await tocar("Ir a Camino")
-	revisar(botones().filter(func(b): return String(b.name).begins_with("nivel") and not b.disabled).size() == 1, "debería haber un solo nivel abierto")
-	main.ir(main.mapa.paso.bind(0))
-	await tocar("Jugar")
-	var intentos := 0
+	await tocar("Jugar nivel")
+	var niveles := {}
 	var cuadros := 0
-	while intentos < 60 and cuadros < 60000:
+	var pasos := {}
+	while cuadros < 90000:
 		cuadros += 1
-		if main.actual.is_null():
-			await jugar()
-			continue
-		intentos += 1
-		var n: int = main.partido.paso
-		if P.estrellas(n)[0] and n >= 11:
-			break
-		if P.estrellas(n)[0]:
-			await tocar("Siguiente")
-			await tocar("Jugar")
-		else:
-			await tocar("Otra vez")
-	print("el camino: nivel ", main.partido.paso + 1, ", ", P.total_estrellas(), " estrellas en ", intentos, " intentos")
-	revisar(P.total_estrellas() >= 6, "avanzó poco en El Camino")
+		var pant: String = main.actual.get_method() if not main.actual.is_null() else ""
+		if pant != "":
+			pasos[pant] = pasos.get(pant, 0) + 1
+		match pant:
+			"": await jugar()
+			"elegir":
+				await tocar("Soy yo")
+			"pais": await tocar("país Uruguay")
+			"ofertas":
+				var cuatro := botones().filter(func(b): return clave(b).begins_with("oferta"))
+				revisar(cuatro.size() == 4, "deberían ser cuatro ofertas")
+				if pasos.ofertas == 1:
+					await tocar(clave(cuatro[2]))
+				await tocar("Elegir")
+			"firma": await tocar("Firmar")
+			"portada":
+				var n: int = main.partido.paso
+				niveles[n] = true
+				revisar(P.estrellas(n)[0] == 1, "tapa sin gol en el nivel %d" % (n + 1))
+				if n >= 12:
+					break
+				if n == 3 and not visto.has("otra vez"):
+					visto["otra vez"] = true
+					await tocar("otra")
+				else:
+					await tocar("Siguiente")
+			"camino":
+				if botones().any(func(b): return clave(b) == "Jugar"):
+					await tocar("Jugar")
+				elif main.partido.modo == "" and cuadros % 40 == 0:
+					await tocar("nivel%d" % (P.siguiente_nivel() + 1))
+				else:
+					await get_tree().process_frame
+			_: await get_tree().process_frame
+	print("el camino: ", niveles.size(), " niveles, ", P.total_estrellas(), " estrellas, pantallas ", pasos)
+	revisar(niveles.size() == 13, "avanzó poco en El Camino: %d" % niveles.size())
+	for x in ["elegir", "pais", "ofertas", "firma", "portada", "camino"]:
+		revisar(pasos.has(x), "no pasó por " + x)
+	revisar(P.h.clubes.size() == 1 and P.h.firmado, "no quedó fichado")
 	await tocar("mapa")
+	await tocar("mi jugador")
+	await tocar("volver")
+	# Salir en pleno gol del rival y volver a entrar: el gol se cuenta una sola vez.
+	for i in 2:
+		main.ir_camino(8)
+		for k in 20:
+			await get_tree().process_frame
+		if i == 0:
+			revisar(main.juego.estado == Juego.ESCENA, "el nivel 9 debería empezar con el gol de ellos")
+			await tocar("II")
+			await tocar("Salir")
+	while main.juego.estado != Juego.ESPERA:
+		await get_tree().process_frame
+	revisar(main.partido.contra == 1, "contó %d goles de ellos" % main.partido.contra)
+	await tocar("II")
+	await tocar("Salir")
 	await tocar("Ir a Inicio")
 
 

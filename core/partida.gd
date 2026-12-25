@@ -30,6 +30,7 @@ static func nueva() -> Dictionary:
 	return {
 		version = VERSION,
 		camino = {},
+		heroe = {}, ## tu jugador en El Camino: aspecto, país, clubes y lo que ya pasó en la historia
 		clubes = Equipos.todos(),
 		armario = Tienda.DE_ENTRADA.duplicate(),
 		usa = {botines = "b_clasico", pelotas = "p_clasica", festejos = "f_brazos"},
@@ -195,6 +196,8 @@ static func _valida(v: Variant) -> bool:
 			return false
 	if not v.get("usa") is Dictionary or not v.usa.has_all(["botines", "pelotas", "festejos"]):
 		return false
+	if v.has("heroe") and not _heroe_sano(v.heroe):
+		return false
 	for k in v.usa.values():
 		if not Tienda.COSAS.has(k):
 			return false
@@ -207,6 +210,15 @@ static func _valida(v: Variant) -> bool:
 			return false
 	var c = v.get("carrera")
 	return c is Dictionary and (c.is_empty() or c.has_all(["jugador", "club", "ligas", "zonas", "fixture", "fecha", "partidos", "copas", "stats", "historia", "cierre"]))
+
+
+static func _heroe_sano(x: Variant) -> bool:
+	if not x is Dictionary:
+		return false
+	for k in ["clubes", "ofertas"]:
+		if not x.get(k, []) is Array or x.get(k, []).any(func(id): return not id is int or id < 0 or id >= Equipos.cuantos()):
+			return false
+	return x.is_empty() or (x.has_all(["nombre", "pais"]) and x.nombre is String and x.pais is String)
 
 
 func codigo() -> String:
@@ -228,6 +240,9 @@ func usar_codigo(texto: String) -> bool:
 
 
 func borrar_todo() -> void:
+	for i in 2:
+		if FileAccess.file_exists("user://firma%d.jpg" % i):
+			DirAccess.remove_absolute("user://firma%d.jpg" % i)
 	d = nueva()
 	guardar()
 
@@ -293,6 +308,139 @@ func siguiente_nivel() -> int:
 		if estrellas(n)[0] == 0:
 			return n
 	return Camino.NIVELES.size() - 1
+
+
+var h: Dictionary:
+	get:
+		return d.heroe
+
+
+func hay_heroe() -> bool:
+	return not d.heroe.is_empty()
+
+
+## Tu jugador, para la ropa de los menús: el de la carrera o el de El Camino.
+func yo() -> Dictionary:
+	if hay_carrera():
+		return c.jugador
+	return h if hay_heroe() else {peinado = "jopo"}
+
+
+## El club de un capítulo, o {} si la historia todavía no llegó.
+func camino_capitulo(k: int) -> Dictionary:
+	var faltan: int = [0, 1, 1, 2, 0][k] - h.get("clubes", []).size()
+	return {} if faltan > 0 else camino_club([0, Camino.PARTIDOS, Camino.PARTIDOS, Camino.SALTO, Camino.SELECCION][k])
+
+
+func empezar_camino(jugador: Dictionary) -> void:
+	var x := {clubes = [], ofertas = []}
+	for k in ["nombre", "numero", "piel", "pelo", "peinado", "cara", "barba", "pais"]:
+		if jugador.has(k):
+			x[k] = jugador[k]
+	d.heroe = x
+	guardar()
+
+
+## Lo que tiene que pasar en la historia antes de seguir: "heroe", "ofertas", "firma", "salto", "selección" o "" si no falta nada.
+func falta_en_camino() -> String:
+	if not hay_heroe():
+		return "heroe"
+	var va := siguiente_nivel()
+	if h.clubes.is_empty() and va >= Camino.EN_EL_CLUB:
+		return "ofertas"
+	if not h.has("firmado") and va >= Camino.PARTIDOS:
+		return "firma"
+	if h.clubes.size() == 1 and va >= Camino.SALTO:
+		return "salto"
+	if not h.has("citado") and va >= Camino.SELECCION:
+		return "selección"
+	return ""
+
+
+func _nacion() -> int:
+	for id: int in Equipos.de_liga("sel"):
+		if Equipos.original(id).nombre == h.get("pais", "Argentina"):
+			return id
+	return Equipos.de_liga("sel")[0]
+
+
+## Con qué club jugás un nivel; -1 si es en el potrero.
+func _club_de_nivel(n: int) -> int:
+	if n >= Camino.SELECCION:
+		return _nacion()
+	var suyos: Array = h.get("clubes", [])
+	if n < Camino.EN_EL_CLUB or suyos.is_empty():
+		return -1
+	return suyos[-1] if n >= Camino.SALTO else suyos[0]
+
+
+func camino_club(n: int) -> Dictionary:
+	var id := _club_de_nivel(n)
+	return Camino.POTRERO if id < 0 else club_libre(id)
+
+
+## Los rivales salen de la liga de tu club, siempre los mismos y cada vez más bravos dentro del capítulo.
+func camino_rival(n: int) -> Dictionary:
+	var id := _club_de_nivel(n)
+	if n < Camino.PARTIDOS or id < 0:
+		return Camino.PECHERAS if id >= 0 else Camino.ESQUINA
+	var otros: Array = Equipos.de_liga(Equipos.original(id).liga)
+	otros.erase(id)
+	otros.sort_custom(func(a, b): return Equipos.original(a).fuerza < Equipos.original(b).fuerza)
+	var i := Camino.de(Camino.NIVELES[n][0]).find(n)
+	var tramo := otros.size() / 6.0
+	var dado := RandomNumberGenerator.new()
+	dado.seed = hash([id, n])
+	# En la final del mundo, la más fuerte de todas.
+	var cual := otros.size() - 1 if n == Camino.NIVELES.size() - 1 else mini(otros.size() - 2, int(tramo * (i + dado.randf())))
+	return club_libre(otros[cual])
+
+
+func camino_local(n: int) -> bool:
+	return n < Camino.PARTIDOS or n % 3 != 1
+
+
+func camino_sede(n: int) -> Dictionary:
+	return camino_club(n) if camino_local(n) else camino_rival(n)
+
+
+## Cuatro clubes que te quieren, siempre los mismos para tu jugador. En el salto, de los grandes.
+func camino_ofertas() -> Array:
+	var salto: bool = h.clubes.size() > 0
+	var guardadas: Array = h.ofertas
+	if guardadas.size() == 4 and h.get("ofertas_de", "") == ("salto" if salto else "prueba"):
+		return guardadas
+	var dado := RandomNumberGenerator.new()
+	dado.seed = hash([h.nombre, h.pais, h.get("cara", 0), salto])
+	var brillo := 0.0
+	for n in (Camino.EN_EL_CLUB if not salto else Camino.SALTO):
+		brillo += estrellas(n).reduce(func(a, b): return a + b) / 3.0 / (Camino.EN_EL_CLUB if not salto else Camino.SALTO)
+	var paises: Array = Equipos.paises().duplicate()
+	var out := []
+	if salto:
+		var grandes := []
+		for l: Dictionary in Equipos.LIGAS:
+			if l.id != "sel" and l.nivel == 0:
+				grandes.append_array(Equipos.de_liga(l.id))
+		grandes.erase(h.clubes[0])
+		grandes.sort_custom(func(a, b): return Equipos.original(a).fuerza > Equipos.original(b).fuerza)
+		grandes = grandes.slice(0, 34 - int(brillo * 14.0))
+		var vistas := {}
+		while out.size() < 4 and grandes.size():
+			var id: int = grandes.pop_at(dado.randi() % grandes.size())
+			if not vistas.has(Equipos.original(id).liga):
+				vistas[Equipos.original(id).liga] = true
+				out.append(id)
+	else:
+		if h.pais in paises:
+			out = ofertas_de_prueba(h.pais, 0.35 + 0.4 * brillo, dado).slice(0, 2)
+			paises.erase(h.pais)
+		while out.size() < 4:
+			out.append(ofertas_de_prueba(paises.pop_at(dado.randi() % paises.size()), 0.35 + 0.4 * brillo, dado)[1])
+	h.ofertas = out
+	h.ofertas_de = "salto" if salto else "prueba"
+	guardar()
+	return out
 
 
 func total_estrellas() -> int:

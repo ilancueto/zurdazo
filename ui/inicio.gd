@@ -42,7 +42,7 @@ func titulo() -> void:
 		Kit.crece(Kit.colm(-2, [Kit.texto("El Camino, nivel %d" % (n + 1), 26, Kit.TINTA, true), _titulo_corto(Camino.NIVELES[n][1])])),
 		Kit.icono("jugar", 62),
 	])
-	menu.add_child(Kit.tocable("Jugar nivel", jugar, ir.bind(m.mapa.paso.bind(n)), "fuerte", 142))
+	menu.add_child(Kit.tocable("Jugar nivel", jugar, m.historia.seguir, "fuerte", 142))
 	if hay and Partida.c.cierre.is_empty():
 		var x := Partida.proximo()
 		var rival := Partida.club(x.rival)
@@ -96,7 +96,7 @@ func ayuda() -> void:
 		["botin", "Gambetear", "Un trazo corto, cerca de tus pies, y corrés con la pelota hasta ahí. Si pasás justo al lado de un rival, lo dejás en el piso. Si lo encarás de frente, te la saca."],
 		["mapa", "Mirar la cancha", "Arrastrá lejos de la pelota para girar la vista y buscar un compañero."],
 		["rebobina", "Rebobinar", "¿La erraste? Volvés al momento justo antes de patear. Tenés 3 por partido, y en El Camino las que quieras. Es gratis."],
-		["mapa", "El Camino", "%d jugadas armadas, del potrero a la final. Cada una tiene tres estrellas y se repite las veces que quieras." % Camino.NIVELES.size()],
+		["mapa", "El Camino", "La historia de tu jugador en %d niveles: el potrero, la prueba, la firma, la Primera y la selección. Cada uno tiene tres estrellas y se repite las veces que quieras." % Camino.NIVELES.size()],
 		["persona", "El arquero", "Tarda en reaccionar y se confunde con el efecto: de lejos llega a casi todo, de cerca y al palo no. Si repetís el mismo lugar, te estudia."],
 	]:
 		var p := Kit.panel()

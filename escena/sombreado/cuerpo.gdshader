@@ -16,6 +16,9 @@ uniform int dibujo;
 uniform int numero;
 uniform bool larga;
 uniform bool con_escudo;
+uniform bool con_nombre;
+uniform bool traje; // de calle: pantalón largo y manos sin guantes
+uniform sampler2D nombre : filter_linear_mipmap, repeat_disable;
 uniform sampler2D digitos : filter_linear_mipmap, repeat_disable;
 varying float parte;
 #include "escudo.gdshaderinc"
@@ -55,6 +58,11 @@ vec3 tela(vec2 q, float z, bool manga) {
 
 void vertex() {
 	parte = UV2.y;
+	if (traje) {
+		// El pantalón largo sale del corto: se afina hacia la rodilla y las piernas engordan hasta encontrarlo.
+		if (parte > 1.75 && parte < 2.5) VERTEX -= NORMAL * 0.022 * smoothstep(0.3, 0.8, UV.y);
+		else if ((parte < 0.75 && UV.y < 0.9) || (parte > 2.5 && parte < 3.5)) VERTEX += NORMAL * (0.02 + 0.012 * smoothstep(0.3, 0.55, parte < 0.75 ? UV.y : 0.3));
+	}
 }
 
 void fragment() {
@@ -85,7 +93,7 @@ void fragment() {
 		c *= 0.93 + 0.07 * step(0.5, fract(p.x * 13.0));
 		ROUGHNESS = 0.95;
 	} else if (parte > 1.75) {
-		if (p.y < 0.05) discard; // la cintura va debajo de la camiseta y asomaba entre los pliegues
+		if (p.y < 0.05 || (traje && p.y > 0.975)) discard; // la cintura va debajo de la camiseta y asomaba entre los pliegues
 		c = pantalon;
 		vec3 otro = c1 == pantalon ? c2 : c1;
 		c = mix(c, otro, banda(p.y - 0.965, 0.012));
@@ -109,7 +117,12 @@ void fragment() {
 			}
 			if (numero > 0) {
 				float n = 0.0;
-				if (p.z < -0.02) n = cifra(vec2(p.x, 1.40 - alto) / 0.235);
+				if (p.z < -0.02 && con_nombre) {
+					n = cifra(vec2(p.x, 1.362 - alto) / 0.215);
+					vec2 q = vec2(p.x / 0.33 + 0.5, (1.452 - alto) / 0.0722);
+					if (q.x > 0.0 && q.x < 1.0 && q.y > 0.0 && q.y < 1.0) n = max(n, texture(nombre, q).r);
+				}
+				else if (p.z < -0.02) n = cifra(vec2(p.x, 1.40 - alto) / 0.235);
 				else if (p.z > 0.03) n = cifra(vec2(-p.x + 0.075, 1.385 - alto) / 0.07);
 				c = mix(c, tinta, smoothstep(0.35, 0.65, n));
 			}
@@ -120,6 +133,10 @@ void fragment() {
 		// Codos y rodillas apenas más oscuros y rojizos.
 		float junta = max(smoothstep(0.07, 0.0, abs(p.y - 0.53)), smoothstep(0.05, 0.0, abs(p.y - 1.25)) * step(p.z, 0.0)) * 0.3;
 		c = mix(c, c * vec3(0.9, 0.72, 0.66), junta);
+	}
+	if (traje) {
+		if (parte > 4.5) c = piel * vec3(1.0, 0.92, 0.86);
+		else if ((parte > 1.75 && parte < 3.5) || (parte < 0.75 && p.y < 0.9)) { c = pantalon; ROUGHNESS = 0.9; }
 	}
 	if (trama > 0.5) c *= 0.965 + 0.035 * sin(SCREEN_UV.x * 0.0 + p.x * 1400.0) * sin(p.y * 1400.0);
 	float borde = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);

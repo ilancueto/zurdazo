@@ -97,6 +97,15 @@ static func titulo(t: String, tam := 52, color := TINTA) -> Label:
 	return l
 
 
+## Título en un renglón que entra en `ancho`: la letra se achica lo que haga falta.
+static func titulo_en(t: String, ancho: float, tam := 74, color := TINTA) -> Label:
+	while tam > 26 and letra().get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x > ancho:
+		tam -= 2
+	var l := titulo(t, tam, color)
+	l.autowrap_mode = TextServer.AUTOWRAP_OFF
+	return l
+
+
 ## Título de una sola línea, del ancho de su texto.
 static func cifra(t: String, tam := 40, color := TINTA) -> Label:
 	var l := titulo(t, tam, color)
@@ -356,6 +365,9 @@ class Icono extends Control:
 	func _draw() -> void:
 		match cual:
 			"volver": _raya([15, 4, 7, 12, 15, 20], 3.2)
+			"cerrar":
+				_raya([5, 5, 19, 19], 3.4)
+				_raya([19, 5, 5, 19], 3.4)
 			"sigue": _raya([9, 4, 17, 12, 9, 20], 3.2)
 			"jugar": _llena([6, 3, 21, 12, 6, 21])
 			"rebobina":

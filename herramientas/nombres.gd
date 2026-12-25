@@ -12,8 +12,7 @@ func _init() -> void:
 				van[Equipos.grito(Equipos.original(id).nombre)] = true
 	for id: int in Equipos.de_liga("sel"):
 		van[Equipos.grito(Equipos.original(id).nombre)] = true
-	for x: Dictionary in Camino.CAPITULOS:
-		van[Equipos.grito(x.club.nombre)] = true
+	van[Equipos.grito(Camino.POTRERO.nombre)] = true
 	var lista := van.keys()
 	lista.sort()
 	FileAccess.open("res://sonido/nombres.txt", FileAccess.WRITE).store_string("\n".join(lista) + "\n")

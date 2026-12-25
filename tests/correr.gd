@@ -545,14 +545,70 @@ func _camino() -> void:
 	ok(p.estrellas(0) == [1, 1, 1] and p.nivel_abierto(1) and p.total_estrellas() == 3, "junta estrellas de varios intentos y abre el que sigue")
 	var q := _partida("user://camino.json")
 	ok(q.cargar() and q.estrellas(0) == [1, 1, 1], "guarda las estrellas")
-	var j := {resultado = "gol", mio = true, pases = 0, corridas = 0, curva = -0.5, kmh = 90, x = -3.0, y = 1.8, palo = false}
+	var j := {resultado = "gol", mio = true, pases = 0, corridas = 0, curva = -0.5, x = -3.0, y = 1.8, palo = false, volea = false}
 	ok(Camino.cumple(["comba", 0.4], j) and Camino.cumple(["angulo", 0], j) and Camino.cumple(["lado", -1], j) and Camino.cumple(["primera", 0], j), "reconoce objetivos cumplidos")
-	ok(not Camino.cumple(["fuerte", 95], j) and not Camino.cumple(["ras", 0], j) and not Camino.cumple(["mio", 0], j) and not Camino.cumple(["palo", 0], j), "reconoce los que faltan")
+	ok(not Camino.cumple(["ras", 0], j) and not Camino.cumple(["mio", 0], j) and not Camino.cumple(["palo", 0], j), "reconoce los que faltan")
+	ok(Camino.TAPAS.size() == Camino.NIVELES.size(), "una tapa del diario por nivel")
 	for n in Camino.NIVELES.size():
-		var s := Camino.situacion(n)
-		ok(Camino.capitulo(n).has("club") and s.pelota.z > 10.0, "nivel %d armado" % (n + 1))
+		for k in Camino.jugadas(n):
+			ok(Camino.situacion(n, k).pelota.z > 10.0, "nivel %d armado" % (n + 1))
 		for o in Camino.objetivos(n):
 			ok(Camino.texto(o) != "", "objetivo con texto en el nivel %d" % (n + 1))
+		ok(not "{" in "".join(Camino.tapa(n, "Bravo", "Uno", "Otro")), "la tapa %d se completa" % (n + 1))
+		ok(Camino.partido(n).is_empty() == (n < Camino.PARTIDOS), "desde el %d son partidos" % (Camino.PARTIDOS + 1))
+		if n >= Camino.PARTIDOS:
+			ok(Camino.partido(n).minutos.size() == Camino.jugadas(n), "un minuto por jugada en el nivel %d" % (n + 1))
+	var dos := [j, j.merged({resultado = "palo"}, true)]
+	ok(Camino.evaluar(8, dos)[0] == 0 and Camino.evaluar(8, [j])[0] == 0, "con una de dos no alcanza")
+	ok(Camino.evaluar(8, [j, j.merged({mio = false, y = 0.2}, true)]) == [1, 1, 1], "cada estrella vale en cualquiera de las jugadas")
+	_historia()
 	DirAccess.remove_absolute("user://camino.json")
+	p.free()
+	q.free()
+
+
+## La historia de El Camino: qué falta en cada momento y con quién se juega.
+func _historia() -> void:
+	var p := _partida("user://historia.json")
+	ok(p.falta_en_camino() == "heroe", "primero, elegir jugador")
+	p.empezar_camino({nombre = "", numero = 22, piel = 1, pais = "Uruguay"})
+	ok(p.falta_en_camino() == "" and p.camino_club(0) == Camino.POTRERO, "arranca en el potrero")
+	var pasa := func(hasta: int):
+		for n in hasta:
+			p.anotar_estrellas(n, [1, 1, 0])
+	pasa.call(Camino.EN_EL_CLUB)
+	ok(p.falta_en_camino() == "ofertas", "después del potrero, las ofertas")
+	var cuatro: Array = p.camino_ofertas()
+	var unicos := {}
+	for id in cuatro:
+		unicos[id] = true
+	ok(unicos.size() == 4 and cuatro == p.camino_ofertas(), "cuatro clubes distintos, siempre los mismos")
+	ok(Equipos.liga(Equipos.original(cuatro[0]).liga).pais == "Uruguay", "el primero es de tu país")
+	p.h.clubes.append(cuatro[0])
+	ok(p.falta_en_camino() == "" and p.camino_club(2).nombre == p.club_libre(cuatro[0]).nombre, "te probás donde elegiste")
+	pasa.call(Camino.PARTIDOS)
+	ok(p.falta_en_camino() == "firma", "después de la prueba, la firma")
+	p.h.firmado = true
+	pasa.call(Camino.SALTO)
+	ok(p.falta_en_camino() == "salto", "los grandes llaman")
+	var grandes: Array = p.camino_ofertas()
+	ok(grandes.size() == 4 and not cuatro[0] in grandes, "cuatro grandes, ninguno es el tuyo")
+	p.h.clubes.append(grandes[1])
+	pasa.call(Camino.SELECCION)
+	ok(p.falta_en_camino() == "selección", "te citan")
+	p.h.citado = true
+	ok(p.falta_en_camino() == "" and p.camino_club(Camino.SELECCION).nombre == "Uruguay", "jugás para tu país")
+	for n in range(Camino.PARTIDOS, Camino.NIVELES.size()):
+		ok(p.camino_rival(n).nombre != p.camino_club(n).nombre, "el rival del nivel %d es otro" % (n + 1))
+	for l in Equipos.LIGAS:
+		for id in Equipos.de_liga(l.id).slice(0, 2):
+			if l.id != "sel":
+				p.h.clubes = [id]
+				ok(p.camino_rival(11).nombre != "", "hay rivales en " + l.id)
+	p.guardar()
+	var q := _partida("user://historia.json")
+	ok(q.cargar() and q.h.clubes.size() == 1, "la historia se guarda")
+	ok(not p.leer_texto(JSON.stringify(p.d.merged({heroe = {nombre = "x", pais = "y", clubes = [99999]}}, true))), "rechaza un club que no existe")
+	DirAccess.remove_absolute("user://historia.json")
 	p.free()
 	q.free()
