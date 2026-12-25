@@ -9,6 +9,7 @@ func paises() -> void:
 	m.sin_modelo()
 	var c: VBoxContainer = m.hoja("Equipos", Callable(), "mundo")
 	c.add_child(Kit.parrafo("%d equipos, cada uno con su estadio. Tocá uno para verlo desde el aire o cambiarle los colores." % Equipos.cuantos(), 27, Color.WHITE))
+	c.add_child(Kit.boton("Cargar mis imágenes de escudos", _pedir_imagenes.bind(-1, ir.bind(paises)), "claro", 27))
 	var g := Kit.grilla(2, 12)
 	for pais: String in Equipos.paises():
 		var ligas := Equipos.ligas_de(pais)
@@ -64,6 +65,66 @@ func club(id: int, volver: Callable) -> void:
 	m.pie([Kit.fila(12, [Kit.boton_icono("volver", ir.bind(volver), "nube", 100), Kit.crece(Kit.boton("Editar club", ir.bind(editar.bind(id, volver)), "azul", 32))])])
 
 
+func simbolos(id: int, volver: Callable) -> void:
+	m.sin_modelo()
+	var x: Dictionary = Partida.d.clubes[id]
+	var c: VBoxContainer = m.hoja("Símbolo", ir.bind(editar.bind(id, volver)))
+	var g := Kit.grilla(5, 10)
+	for s: String in Escudos.SIMBOLOS:
+		var y := x.duplicate()
+		y.simbolo = s
+		y.erase("id") # así no aparece la imagen propia
+		g.add_child(Kit.crece(Kit.tocable("simbolo " + s, Carrera._al_medio(Kit.escudo(y, 92)), func():
+			x.simbolo = s
+			ir(editar.bind(id, volver)), "fuerte" if s == x.simbolo else "claro", 128)))
+	c.add_child(g)
+
+
+var _al_llegar: JavaScriptObject
+
+
+## Escudos con imágenes de quien juega. `id` -1: varias a la vez, y el nombre de cada archivo dice de qué equipo es.
+func _pedir_imagenes(id: int, listo: Callable) -> void:
+	var van := [0, []]
+	var llega := func(archivo: String, bytes: PackedByteArray):
+		var de := id if id >= 0 else Escudos.equipo_del_archivo(archivo, Partida.d.clubes)
+		if de >= 0 and Escudos.poner(de, Escudos.imagen(bytes)):
+			van[0] += 1
+		else:
+			van[1].append(archivo)
+	var fin := func() -> String:
+		Partida.guardar()
+		listo.call()
+		var t: String = "Listo: %d %s." % [van[0], "escudo puesto" if van[0] == 1 else "escudos puestos"]
+		if van[1].size():
+			t += " No pude usar: " + ", ".join(van[1].slice(0, 6)) + (" y %d más." % (van[1].size() - 6) if van[1].size() > 6 else ".")
+		van[0] = 0
+		van[1] = []
+		return t
+	if OS.has_feature("web"):
+		_al_llegar = JavaScriptBridge.create_callback(func(a):
+			if str(a[0]) == "":
+				JavaScriptBridge.get_interface("window").zurdazoDice(fin.call())
+			else:
+				llega.call(str(a[0]), Marshalls.base64_to_raw(str(a[1]))))
+		JavaScriptBridge.get_interface("window").zurdazoImagenes(id < 0, Partida.club_libre(maxi(id, 0)).nombre, _al_llegar)
+		return
+	var f := FileDialog.new()
+	f.use_native_dialog = true
+	f.access = FileDialog.ACCESS_FILESYSTEM
+	f.file_mode = FileDialog.FILE_MODE_OPEN_FILES if id < 0 else FileDialog.FILE_MODE_OPEN_FILE
+	f.filters = ["*.png,*.jpg,*.jpeg,*.webp;Imágenes"]
+	var toma := func(rutas: PackedStringArray):
+		for r in rutas:
+			llega.call(r.get_file(), FileAccess.get_file_as_bytes(r))
+		print(fin.call())
+		f.queue_free()
+	f.files_selected.connect(toma)
+	f.file_selected.connect(func(r): toma.call(PackedStringArray([r])))
+	m.add_child(f)
+	f.popup_centered_ratio(0.8)
+
+
 const PALETA := ["ffffff", "17181c", "8a93a3", "d7263d", "8e1b2c", "ff7a1a", "ffd23f", "87a330", "1b7f3b", "0b6e8a", "59b7e8", "1f4fd8", "14213d", "5b2a86", "f2a7c0", "7a4a2b"]
 const DIBUJOS := ["Lisa", "Bastones", "Banda cruzada", "Mitades", "Aros", "Franja", "Uve", "Franja al medio", "Rayas finas", "Mangas", "Cuartos", "Hombros", "Diagonal"]
 
@@ -93,6 +154,19 @@ func editar(id: int, volver: Callable) -> void:
 			x.sigla = t.strip_edges().to_upper()
 			e.queue_redraw())
 	c.add_child(Kit.fila(12, [e, Kit.crece(nombre), sigla]))
+	if Escudos.propio(x):
+		c.add_child(Kit.boton("Volver al escudo dibujado", func():
+			Escudos.sacar(id)
+			Partida.guardar()
+			ir(editar.bind(id, volver)), "nube", 27))
+	else:
+		c.add_child(opcion("Forma del escudo", flechas(Escudos.MARCOS, Escudos.marco(x), func(i):
+			x.marco = i
+			e.queue_redraw())))
+		c.add_child(Kit.fila(10, [
+			Kit.crece(Kit.boton("Cambiar símbolo", ir.bind(simbolos.bind(id, volver)), "azul", 27)),
+			Kit.crece(Kit.boton("Usar una imagen", _pedir_imagenes.bind(id, ir.bind(editar.bind(id, volver))), "nube", 27)),
+		]))
 	for k: String in ["c1", "c2"]:
 		c.add_child(Kit.texto("Color principal" if k == "c1" else "Segundo color", 28, Kit.TINTA, true))
 		var g := Kit.grilla(8, 8)

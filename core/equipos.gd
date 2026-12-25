@@ -461,9 +461,13 @@ static func _armar() -> void:
 	for l: Dictionary in LIGAS:
 		var filas: PackedStringArray = TEXTO[l.id].split("\n")
 		var ids := []
+		var simbolos: PackedStringArray = Escudos.DE_CADA_UNO[l.id].split(" ")
 		for i in filas.size():
 			var e := leer(filas[i])
 			e.liga = l.id
+			e.id = _todos.size()
+			e.simbolo = simbolos[i]
+			e.marco = Escudos.marco_de(e.nombre)
 			e.fuerza = roundi(lerpf(l.fuerza[1], l.fuerza[0], pow(i / maxf(1.0, filas.size() - 1.0), 0.85)))
 			ids.append(_todos.size())
 			_todos.append(e)

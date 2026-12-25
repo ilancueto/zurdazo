@@ -14,19 +14,18 @@ static func _nombre_al_azar() -> String:
 
 
 func nueva() -> void:
-	var ids := Partida.de_entrada("Argentina")
-	_borrador = {nombre = _nombre_al_azar(), numero = 10, piel = 1, pelo = 0, peinado = "jopo", cara = 0, barba = 0, pais = "Argentina", donde = "Argentina", club = ids[randi() % ids.size()]}
+	_borrador = {nombre = _nombre_al_azar(), numero = 10, piel = 1, pelo = 0, peinado = "jopo", cara = 0, barba = 0, pais = "Argentina", donde = "Argentina"}
 	ir(crear)
 
 
 func _posar_borrador() -> void:
-	m.posar(_pose, Juego.ropa_mia(Partida.club_libre(_borrador.club), _borrador))
+	m.posar(_pose, Juego.ropa_mia(Partido.PREDIO, _borrador))
 
 
 func crear() -> void:
 	_pose = "quieto"
 	_posar_borrador()
-	var c: VBoxContainer = m.bandeja("Tu jugador", ir.bind(m.inicio.titulo), 0.62, Partida.club_libre(_borrador.club))
+	var c: VBoxContainer = m.bandeja("Tu jugador", ir.bind(m.inicio.titulo), 0.62, Partido.PREDIO)
 	var nombre := LineEdit.new()
 	nombre.text = _borrador.nombre
 	nombre.max_length = 18
@@ -46,29 +45,57 @@ func crear() -> void:
 	naciones.sort()
 	c.add_child(opcion("Selección", flechas(naciones, naciones.find(_borrador.pais), func(i): _borrador.pais = naciones[i])))
 	var paises := Equipos.paises()
-	c.add_child(opcion("Empezás en", flechas(paises, paises.find(_borrador.donde), func(i):
-		_borrador.donde = paises[i]
-		_borrador.club = Partida.de_entrada(paises[i])[0]
-		ir(crear))))
-	var g := Kit.grilla(5, 10)
-	for id: int in Partida.de_entrada(_borrador.donde):
-		var e := Kit.escudo(Partida.club_libre(id), 72)
-		var b := Kit.tocable("club%d" % id, _al_medio(e), func():
-			_borrador.club = id
-			ir(crear), "fuerte" if id == _borrador.club else "nube", 112)
-		g.add_child(Kit.crece(b))
-	var suyo := Partida.club_libre(_borrador.club)
-	c.add_child(Kit.col(0, [Kit.medio(Kit.texto(suyo.nombre, 30, Kit.TINTA, true)), Kit.medio(Kit.texto("%s, %s" % [suyo.estadio, suyo.ciudad], 24, Kit.GRIS))]))
-	c.add_child(g)
+	c.add_child(opcion("Te probás en", flechas(paises, paises.find(_borrador.donde), func(i): _borrador.donde = paises[i])))
 	_rasgos(c, _borrador, crear, _posar_borrador)
-	m.pie([Kit.boton("Firmar", func():
-		var n: String = _borrador.nombre.strip_edges()
-		var j := _borrador.duplicate()
-		j.erase("club")
-		j.erase("donde")
-		j.nombre = n if n != "" else "Zurdo"
-		Partida.empezar(j, _borrador.club)
-		ir(centro), "fuerte", 42)])
+	m.pie([Kit.medio(Kit.texto("Tres ejercicios. Según cómo te vaya, te llaman tres clubes.", 25, Kit.GRIS)), Kit.boton("Ir a la prueba", _probarse, "fuerte", 42)])
+
+
+func _probarse() -> void:
+	var n: String = _borrador.nombre.strip_edges()
+	_borrador.nombre = n if n != "" else "Zurdo"
+	m.ir_prueba(_borrador)
+
+
+func fin_prueba(r: Dictionary) -> void:
+	var dado := RandomNumberGenerator.new()
+	dado.randomize()
+	# Con 80 de 90 ya es una prueba perfecta.
+	_borrador.prueba = r
+	_borrador.ofertas = Partida.ofertas_de_prueba(_borrador.donde, r.puntos / (Partido.maximo_prueba() - 10.0), dado)
+	_borrador.club = _borrador.ofertas[0]
+	ir(ofertas)
+
+
+## Los tres clubes que te vieron en la prueba. Tocar uno te pone su camiseta.
+func ofertas() -> void:
+	var r: Dictionary = _borrador.prueba
+	var suyo := Partida.club_libre(_borrador.club)
+	m.posar("brazos" if r.puntos >= 60 else "quieto", Juego.ropa_mia(suyo, _borrador))
+	var c: VBoxContainer = m.bandeja("Tres clubes te quieren", Callable(), 0.63, suyo)
+	var partes := Kit.fila(10)
+	for i in Partido.PRUEBA.size():
+		var suma: int = r.hechas.slice(i * 3, i * 3 + 3).reduce(func(a, b): return a + b, 0)
+		var p := Kit.panel(Kit.NUBE, 10, 14)
+		p.add_child(Kit.colm(-4, [Kit.medio(Kit.cifra(str(suma), 38, Kit.AZUL)), Kit.medio(Kit.texto(Partido.PRUEBA[i].nombre, 23, Kit.TINTA))]))
+		partes.add_child(Kit.crece(p))
+	c.add_child(Kit.medio(Kit.texto("Hiciste %d de %d puntos en la prueba" % [r.puntos, Partido.maximo_prueba()], 27, Kit.GRIS, true)))
+	c.add_child(partes)
+	for id: int in _borrador.ofertas:
+		var club := Partida.club_libre(id)
+		var este: bool = id == _borrador.club
+		var tono := Kit.TINTA if este else Kit.GRIS
+		c.add_child(Kit.tocable("oferta%d" % id, Kit.fila(18, [Kit.escudo(club, 96), Kit.crece(Kit.colm(0, [Kit.renglon(club.nombre, 32, Kit.TINTA, true), Kit.renglon("%s, fuerza %d" % [Equipos.liga(club.liga).nombre, Equipos.original(id).fuerza], 25, tono), Kit.renglon("%s, %s" % [club.estadio, club.ciudad], 23, tono)]))]), func():
+			_borrador.club = id
+			ir(ofertas), "fuerte" if este else "nube", 142))
+	m.pie([Kit.fila(12, [Kit.boton_icono("otra", _probarse, "nube", 112), Kit.crece(Kit.boton("Firmar", _firmar, "fuerte", 42))])])
+
+
+func _firmar() -> void:
+	var j := _borrador.duplicate()
+	for k in ["club", "donde", "ofertas", "prueba"]:
+		j.erase(k)
+	Partida.empezar(j, _borrador.club)
+	ir(centro)
 
 
 static func _al_medio(x: Control) -> CenterContainer:

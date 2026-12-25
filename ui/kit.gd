@@ -471,78 +471,72 @@ static func escudo(club: Dictionary, tam := 72) -> Control:
 
 class Escudo extends Control:
 	var club := {}
+	var _letras := Control.new()
 
 	func _init() -> void:
 		mouse_filter = MOUSE_FILTER_IGNORE
-
-	func _forma(margen: float) -> PackedVector2Array:
-		var p := PackedVector2Array()
-		var w := size.x - margen * 2
-		var h := size.y - margen * 2
-		p.append(Vector2(margen, margen + h * 0.06))
-		p.append(Vector2(margen + w * 0.5, margen))
-		p.append(Vector2(margen + w, margen + h * 0.06))
-		for i in 9:
-			var u := i / 8.0
-			p.append(Vector2(margen + w * (0.5 + 0.5 * cos(u * PI)), margen + h * (0.55 + 0.45 * sin(u * PI))))
-		return p
+		material = ShaderMaterial.new()
+		material.shader = preload("res://escena/sombreado/escudo.gdshader")
+		_letras.mouse_filter = MOUSE_FILTER_IGNORE
+		_letras.set_anchors_preset(PRESET_FULL_RECT)
+		_letras.draw.connect(_escribir)
+		add_child(_letras)
 
 	func _draw() -> void:
-		var c1 := Color(club.c1)
-		var c2 := Color(club.c2)
-		draw_colored_polygon(_forma(0), Color("101a3c"))
-		var dentro := _forma(size.x * 0.05)
-		draw_colored_polygon(dentro, c1)
-		var c3 := Color(club.get("c3", club.c2))
-		var bandas := []
-		var w := size.x
-		var h := size.y
-		match int(club.dibujo):
+		Escudos.vestir(material, club)
+		draw_rect(Rect2(Vector2.ZERO, size), Color.WHITE)
+		_letras.queue_redraw()
+
+	func _escribir() -> void:
+		if Escudos.propio(club):
+			return
+		var u := size.x / 2.0
+		match Escudos.diseno(club):
+			0: _siglas(-0.71, 0.5 * u)
+			3: _siglas(0.43, 0.46 * u)
 			1:
-				for i in 3:
-					bandas.append(Rect2(w * (0.14 + i * 0.29), 0, w * 0.14, h))
-			3:
-				bandas.append(Rect2(w * 0.5, 0, w * 0.5, h))
-			5:
-				bandas.append(Rect2(0, h * 0.34, w, h * 0.32))
-			7:
-				bandas.append(Rect2(w * 0.32, 0, w * 0.36, h))
-			8:
-				for i in 6:
-					bandas.append(Rect2(w * (0.13 + i * 0.14), 0, w * 0.03, h))
-			9:
-				bandas.append(Rect2(0, 0, w * 0.2, h))
-				bandas.append(Rect2(w * 0.8, 0, w * 0.2, h))
-			10:
-				bandas.append(Rect2(w * 0.5, 0, w * 0.5, h * 0.48))
-				bandas.append(Rect2(0, h * 0.48, w * 0.5, h * 0.52))
-			11:
-				bandas.append(Rect2(0, 0, w, h * 0.3))
-			12:
-				pass
-			4:
-				for i in 3:
-					bandas.append(Rect2(0, h * (0.1 + i * 0.3), w, h * 0.15))
-		for b: Rect2 in bandas:
-			for poli in Geometry2D.intersect_polygons(dentro, PackedVector2Array([b.position, b.position + Vector2(b.size.x, 0), b.end, b.position + Vector2(0, b.size.y)])):
-				draw_colored_polygon(poli, c2)
-		if int(club.dibujo) == 2:
-			for poli in Geometry2D.intersect_polygons(dentro, PackedVector2Array([Vector2(0, h * 0.1), Vector2(w * 0.25, 0), Vector2(w, h * 0.75), Vector2(w * 0.8, h)])):
-				draw_colored_polygon(poli, c2)
-		if int(club.dibujo) == 12:
-			for poli in Geometry2D.intersect_polygons(dentro, PackedVector2Array([Vector2(w, 0), Vector2(w, h), Vector2(0, h)])):
-				draw_colored_polygon(poli, c2)
-		if int(club.dibujo) == 6:
-			var uve := PackedVector2Array([Vector2(0, h * 0.02), Vector2(w * 0.24, h * 0.02), Vector2(w * 0.5, h * 0.6), Vector2(w * 0.76, h * 0.02), Vector2(w, h * 0.02), Vector2(w * 0.5, h * 0.95)])
-			for poli in Geometry2D.intersect_polygons(dentro, uve):
-				draw_colored_polygon(poli, c2)
-		var borde := dentro.duplicate()
-		borde.append(dentro[0])
-		draw_polyline(borde, c3 if c3 != c1 else c2, maxf(1.5, w * 0.035), true)
+				if size.x >= 60:
+					_anillo(u)
+
+	func _siglas(y: float, tam: float) -> void:
 		var f: Font = preload("res://arte/Anton-Regular.ttf")
-		var t := int(w * 0.36)
-		var s := String(club.sigla)
+		var t := maxi(6, roundi(tam))
+		var s: String = club.sigla
 		var ancho := f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, t).x
-		var p := Vector2((w - ancho) / 2, h * 0.62)
-		draw_string_outline(f, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, t, maxi(4, int(w * 0.11)), Color("101a3c"))
-		draw_string(f, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, t, Color.WHITE)
+		_letras.draw_string(f, Vector2((size.x - ancho) / 2.0, size.y / 2.0 + y * size.x / 2.0 + t * 0.43), s, HORIZONTAL_ALIGNMENT_LEFT, -1, t, Escudos.colores(club).letra)
+
+	## El nombre del club por el anillo, de izquierda a derecha por arriba.
+	func _anillo(u: float) -> void:
+		var f: Font = preload("res://arte/Anton-Regular.ttf")
+		var s: String = club.nombre.to_upper()
+		var r := (Vector2(0.72, 0.72) if Escudos.marco(club) == 2 else Vector2(0.58, 0.81)) * u
+		var t := maxi(5, roundi(u * 0.23))
+		var aire := t * 0.07
+		var largo := f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, t).x + aire * s.length()
+		var tope := (r.x + r.y) / 2.0 * 4.5
+		if largo > tope:
+			t = maxi(4, floori(t * tope / largo))
+			aire = t * 0.07
+			largo = f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, t).x + aire * s.length()
+		var color: Color = Escudos.colores(club).letra
+		# Recorre la elipse de a pasitos hasta juntar el largo que ocupa cada letra.
+		var ang := -PI / 2.0 - _mitad(r, largo)
+		for l in s:
+			var w := f.get_string_size(l, HORIZONTAL_ALIGNMENT_LEFT, -1, t).x + aire
+			ang = _andar(ang, r, w / 2.0)
+			var p := size / 2.0 + Vector2(cos(ang) * r.x, sin(ang) * r.y)
+			_letras.draw_set_transform(p, Vector2(-sin(ang) * r.x, cos(ang) * r.y).angle())
+			_letras.draw_string(f, Vector2(-(w - aire) / 2.0, t * 0.43), l, HORIZONTAL_ALIGNMENT_LEFT, -1, t, color)
+			ang = _andar(ang, r, w / 2.0)
+		_letras.draw_set_transform(Vector2.ZERO)
+
+	func _andar(ang: float, r: Vector2, cuanto: float) -> float:
+		for i in 6:
+			ang += cuanto / 6.0 / Vector2(sin(ang) * r.x, cos(ang) * r.y).length()
+		return ang
+
+	func _mitad(r: Vector2, largo: float) -> float:
+		var a := -PI / 2.0
+		for i in 8:
+			a = _andar(a, r, largo / 16.0)
+		return a + PI / 2.0

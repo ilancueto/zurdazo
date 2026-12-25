@@ -2,6 +2,9 @@ extends Node
 ## Efectos (herramientas/sonidos.py) y hinchada (herramientas/canticos.py).
 
 const EFECTOS := ["patada", "pase", "palo", "red", "guantes", "silbato", "final", "toque", "logro", "pique", "control"]
+## Los cánticos están apagados: no convencían. Las grabaciones siguen en el proyecto, pero no van en la versión web.
+## Para volver a prenderlos: true acá y sacar `sonido/canto_*, sonido/nombres/*` de exclude_filter en export_presets.cfg.
+const CANTAN := false
 const PUBLICO := ["gol", "uh", "bronca", "aplauso"]
 ## Qué se canta según cómo viene el partido.
 const REPERTORIO := {arriba = ["saltando", "temporal", "marcha", "zurdazo", "nombre"], parejo = ["marcha", "temporal", "dale", "buenas", "nombre", "saltando"], abajo = ["querer", "buenas", "dale", "nombre"]}
@@ -30,7 +33,7 @@ func _ready() -> void:
 	for n in PUBLICO:
 		_sonidos[n] = load("res://sonido/%s.ogg" % n)
 	for n: String in VUELTAS:
-		if n == "nombre":
+		if not CANTAN or n == "nombre":
 			continue
 		_sonidos[n] = load("res://sonido/canto_%s.ogg" % n)
 		_sonidos[n].loop = true
@@ -98,6 +101,8 @@ func callar(segundos: float) -> void:
 
 
 func cantar(cual: String) -> void:
+	if not CANTAN:
+		return
 	if cual == "nombre" and de_club(club) == null:
 		cual = "marcha"
 	cantando = cual
@@ -111,11 +116,14 @@ func cantar(cual: String) -> void:
 
 
 func _process(dt: float) -> void:
-	aliento = move_toward(aliento, _nivel if cantando != "" else 0.0, dt)
+	# Sin cánticos la tribuna igual se mueve, más si van ganando.
+	aliento = move_toward(aliento, _nivel if cantando != "" else (0.0 if CANTAN or not _prendido else {arriba = 0.6, parejo = 0.3, abajo = 0.12}[animo]), dt)
 	if not _prendido:
 		return
 	var vol: float = Partida.d.ajustes.publico
-	_ambiente.volume_db = linear_to_db(maxf(0.0001, vol * 0.4 * _tope))
+	_ambiente.volume_db = linear_to_db(maxf(0.0001, vol * (0.4 if CANTAN else 0.6) * _tope))
+	if not CANTAN:
+		return
 	if cantando == "":
 		_faltan -= dt
 		if _faltan <= 0.0 and vol > 0.01:

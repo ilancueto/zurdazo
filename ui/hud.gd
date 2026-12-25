@@ -82,6 +82,12 @@ func actualizar() -> void:
 		_marcador.add_child(_tramo(Kit.BLANCO, [Kit.texto("goles", 27, Kit.TINTA, true), Kit.texto("récord %d" % maxi(partido.goles + partido.adelanto, Partida.d.record_practica), 25, Kit.GRIS)], 14))
 		_puntos.poner([partido.fallos, 3], "fallos")
 		return
+	if partido.modo == "prueba":
+		var va := mini(partido.hechas.size(), partido.total - 1)
+		_marcador.add_child(_tramo(Kit.SOL, [Kit.cifra(str(partido.puntos + 10 * partido.adelanto), 52)], 18))
+		_marcador.add_child(_tramo(Kit.BLANCO, [Kit.texto(Partido.PRUEBA[va / 3].nombre, 27, Kit.TINTA, true), Kit.texto("%d de 3" % (va % 3 + 1), 25, Kit.GRIS)], 14))
+		_puntos.poner([partido.hechas.map(func(x): return int(x == 10)), partido.total], "chances")
+		return
 	if partido.modo == "camino":
 		var col := Kit.col(0)
 		var tiene := Partida.estrellas(partido.paso)
@@ -148,8 +154,8 @@ func _aviso(t: String, tono: String) -> void:
 	_pasar_cinta(t, dice, Kit.SOL if gol else Kit.BLANCO, Kit.TINTA, 170 if gol and t.length() < 9 else 88, 1.25 if gol else 0.85)
 
 
-func _contar(t: String, minuto: int, tono: String) -> void:
-	_pasar_cinta(t, "Minuto %d" % minuto if minuto < 90 else "", {bien = Kit.SOL, mal = Kit.CORAL, rep = Kit.HONDO}[tono], Kit.TINTA if tono == "bien" else Color.WHITE, 56, 1.0)
+func _contar(t: String, minuto: int, tono: String, detalle: String) -> void:
+	_pasar_cinta(t, detalle if detalle != "" else ("Minuto %d" % minuto if minuto < 90 else ""), {bien = Kit.SOL, mal = Kit.CORAL, rep = Kit.HONDO}[tono], Kit.TINTA if tono == "bien" else Color.WHITE, 56, 1.0)
 
 
 ## Entra por la izquierda, se queda y sale por la derecha.
@@ -185,6 +191,8 @@ func _pasar_cinta(t: String, dice: String, fondo: Color, tinta: Color, tam: int,
 
 
 func _club_mio() -> Dictionary:
+	if partido.modo == "prueba":
+		return Partido.PREDIO
 	if partido.modo == "camino":
 		return Camino.capitulo(partido.paso).club
 	if partido.modo == "carrera":

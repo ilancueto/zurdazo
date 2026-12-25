@@ -29,15 +29,17 @@ func _ready() -> void:
 	var u: Mundo = m.mundo
 	u._liga = "arg1"
 	var grupos := {
-		crear = [["titulo", i.titulo], ["crear", c.nueva], ["ayuda", i.ayuda], ["ajustes", i.ajustes.bind(i.titulo)]],
+		crear = [["titulo", i.titulo], ["crear", c.nueva], ["prueba", m.ir_prueba.bind({peinado = "jopo", piel = 1})], ["ofertas", c.fin_prueba.bind({modo = "prueba", puntos = 58, goles = 5, hechas = [10, 10, 4, 0, 10, 4, 10, 10, 0]})], ["ayuda", i.ayuda], ["ajustes", i.ajustes.bind(i.titulo)]],
 		carrera = [["titulo2", i.titulo], ["centro", c.centro], ["tabla", c.tabla], ["jugador", c.jugador], ["copas", c.copas]],
 		larga = [["centro2", c.centro], ["vitrina", c.vitrina], ["tabla2", c.tabla], ["finpartido", c.fin_partido.bind({favor = 3, contra = 1, goles = 2, asist = 1, xp = 90, fama = 6, gano = true, empato = false, penales = 0, trofeo = "Copa del País", subio = 1, prox = {rival = 3, local = true, mio = 1, tipo = "nacional"}, club = Partida.club(1)})]],
 		camino = [["camino", p.camino], ["paso", p.paso.bind(4)], ["fincamino", p.fin_camino.bind(fin)], ["paso25", p.paso.bind(25)]],
-		mundo = [["paises", u.paises], ["liga", u.liga], ["club", u.club.bind(1, u.liga)], ["editar", u.editar.bind(38, u.liga)], ["tienda", m.vestuario.tienda]],
+		mundo = [["paises", u.paises], ["liga", u.liga], ["club", u.club.bind(1, u.liga)], ["editar", u.editar.bind(38, u.liga)], ["simbolos", u.simbolos.bind(38, u.liga)], ["tienda", m.vestuario.tienda]],
 		juego = [["nivel5", m.ir_camino.bind(4)], ["nivel25", m.ir_camino.bind(24)], ["partido", m.ir_partido], ["presenta", m.ir_partido], ["gol", m.ir_partido]],
 	}
 	for x: Array in grupos[a[1]]:
-		if x[0] == "crear":
+		if x[0] in ["crear", "prueba", "ofertas"]:
+			m._sacar_hud()
+			m.partido.modo = ""
 			x[1].call()
 		elif a[1] == "juego":
 			m._sacar_hud()

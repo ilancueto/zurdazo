@@ -384,6 +384,13 @@ func ir_practica() -> void:
 	partido.arrancar_practica()
 
 
+func ir_prueba(jugador: Dictionary) -> void:
+	_a_la_cancha()
+	_poner_hud()
+	partido.arrancar_prueba(jugador)
+	Sonido.ambiente(true, 0.15)
+
+
 func ir_camino(n: int) -> void:
 	_a_la_cancha()
 	_poner_hud()
@@ -484,6 +491,8 @@ func _poner_hud() -> void:
 		_a_los_menus()
 		if era == "camino":
 			ir(mapa.camino)
+		elif era == "prueba":
+			ir(carrera.crear)
 		else:
 			ir(carrera.centro if era == "carrera" else inicio.titulo))
 	raiz.add_child(hud)
@@ -509,6 +518,7 @@ func _resumen(r: Dictionary) -> void:
 	match r.modo:
 		"camino": ir(mapa.fin_camino.bind(r))
 		"practica": ir(carrera.fin_practica.bind(r))
+		"prueba": carrera.fin_prueba(r)
 		_: ir(carrera.fin_partido.bind(r))
 
 

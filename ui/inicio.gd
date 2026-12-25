@@ -105,7 +105,7 @@ func ajustes(volver: Callable) -> void:
 	var c: VBoxContainer = m.hoja("Ajustes", ir.bind(volver))
 	var a: Dictionary = Partida.d.ajustes
 	var son := Kit.col(8)
-	for x: Array in [["sonido", "Efectos"], ["publico", "Hinchada y cánticos"]]:
+	for x: Array in [["sonido", "Efectos"], ["publico", "Hinchada"]]:
 		var s := HSlider.new()
 		s.max_value = 1.0
 		s.step = 0.05
@@ -144,12 +144,13 @@ func ajustes(volver: Callable) -> void:
 	borrar.pressed.connect(func():
 		if borrar.has_meta("seguro"):
 			Partida.borrar_todo()
+			Escudos.sacar_todos()
 			m.partida_nueva()
 		else:
 			borrar.set_meta("seguro", true)
 			borrar.text = "¿Seguro? Tocá de nuevo para borrar")
 	c.add_child(borrar)
-	c.add_child(Kit.parrafo("Los cuerpos salen de MakeHuman (CC0) y los movimientos, de la base de capturas de Carnegie Mellon. Los planteles, los avisos y los cánticos son inventados.", 23, Kit.CIELO))
+	c.add_child(Kit.parrafo("Los cuerpos salen de MakeHuman (CC0) y los movimientos, de la base de capturas de Carnegie Mellon. Los símbolos de los escudos son de game-icons.net (CC BY 3.0). Los escudos son dibujos propios, no los oficiales, y los planteles y los avisos son inventados.", 23, Kit.CIELO))
 
 
 func _caja(c: Control, dentro: Control) -> void:

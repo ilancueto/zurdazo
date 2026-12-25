@@ -15,8 +15,10 @@ uniform vec3 tinta : source_color;
 uniform int dibujo;
 uniform int numero;
 uniform bool larga;
+uniform bool con_escudo;
 uniform sampler2D digitos : filter_linear_mipmap, repeat_disable;
 varying float parte;
+#include "escudo.gdshaderinc"
 
 float filo(float x) { return clamp(0.5 - x / max(fwidth(x), 1e-5), 0.0, 1.0); } // 1 donde x < 0
 float banda(float x, float m) { return filo(abs(x) - m); }
@@ -100,10 +102,10 @@ void fragment() {
 			c = mix(c, c3, filo(1.5365 - 0.62 * (p.z - 0.0144) - (0.9253 + p.y * 0.6342)));
 			c *= 1.0 - 0.2 * banda(p.y - 0.018, 0.0015);
 			// Escudo en el corazón.
-			vec2 e = (vec2(p.x + 0.082, alto - 1.352)) / 0.027;
-			if (p.z > 0.0 && abs(e.x) < 1.3 && abs(e.y) < 1.4) {
-				float d = max(abs(e.x) - 0.82, max(e.y - 0.9, -e.y - 1.05 + e.x * e.x * 0.75));
-				c = mix(c, tinta, filo(d)); c = mix(c, mix(c1, c2, step(0.0, e.x)), filo(d + 0.2));
+			if (con_escudo && p.z > 0.0) {
+				vec2 q = vec2(-p.x - 0.082, 1.352 - alto) / 0.036;
+				float px = max(length(fwidth(q)) * 0.75, 1e-3);
+				if (max(abs(q.x), abs(q.y)) < 1.2) { vec4 e = escudo(q, px); c = mix(c, e.rgb, e.a); }
 			}
 			if (numero > 0) {
 				float n = 0.0;

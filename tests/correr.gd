@@ -13,7 +13,7 @@ func ok(cond: bool, que: String) -> void:
 
 
 ## Sin argumentos corre todo; `-- fisica`, `-- carrera` o `-- datos` corre un grupo (para hacerlos a la vez: sh tests/todo.sh).
-const GRUPOS := {fisica = ["_trazo", "_vuelo", "_arquero", "_acciones"], carrera = ["_liga", "_carrera"], datos = ["_guardado", "_clubes", "_camino"]}
+const GRUPOS := {fisica = ["_trazo", "_vuelo", "_arquero", "_acciones"], carrera = ["_liga", "_carrera"], datos = ["_guardado", "_clubes", "_escudos", "_prueba", "_camino"]}
 
 
 func _init() -> void:
@@ -240,7 +240,7 @@ func _carrera() -> void:
 		p.guarda = false
 		p.azar.seed = semilla
 		var pais: String = "Argentina" if semilla < 6 else paises[semilla % paises.size()]
-		var entrada: Array = p.de_entrada(pais)
+		var entrada: Array = p.ofertas_de_prueba(pais, semilla / 13.0, p.azar)
 		p.empezar({nombre = "Prueba", numero = 10, piel = 1, pelo = 0, pais = pais}, entrada[semilla % entrada.size()])
 		for temporada in 8:
 			var jugados := 0
@@ -294,7 +294,7 @@ func _carrera() -> void:
 
 func _guardado() -> void:
 	var p := _partida()
-	p.empezar({nombre = "Ñandú", numero = 9, piel = 2, pelo = 1}, p.de_entrada("Argentina")[5])
+	p.empezar({nombre = "Ñandú", numero = 9, piel = 2, pelo = 1}, Equipos.de_liga("arg3")[5])
 	for id in Tienda.COSAS:
 		p.conseguir(id)
 		ok(p.tiene(id) and p.en_uso(id), "conseguir da y equipa " + id)
@@ -348,6 +348,62 @@ func _clubes() -> void:
 	DirAccess.remove_absolute("user://vieja.json")
 	p.free()
 	q.free()
+
+
+func _escudos() -> void:
+	var vistos := {}
+	var atlas: Texture2D = load("res://arte/emblemas.png")
+	ok(atlas.get_width() == Escudos.COLUMNAS * 128 and atlas.get_height() * Escudos.COLUMNAS >= Escudos.SIMBOLOS.size() * 128, "el atlas tiene lugar para todos los símbolos")
+	for i in Equipos.cuantos():
+		var e := Equipos.original(i)
+		ok(e.id == i and Escudos.SIMBOLOS.has(e.simbolo) and e.marco in range(Escudos.MARCOS.size()), "escudo bien armado: " + e.nombre)
+		var c := Escudos.colores(e)
+		ok(Escudos._se_lee(c.cinta, c.letra) and Escudos._se_lee(c.c1, c.figura), "el escudo se lee: " + e.nombre)
+		vistos["%s %d %s %s %d" % [e.simbolo, e.marco, e.c1, e.c2, e.dibujo]] = 1
+	ok(vistos.size() >= Equipos.cuantos() - 3, "casi todos distintos: %d" % vistos.size())
+	var p := _partida("user://escudo.json")
+	p.d.clubes[1].simbolo = "leon"
+	p.d.clubes[1].marco = 5
+	p.guardar()
+	var q := _partida("user://escudo.json")
+	ok(q.cargar() and q.d.clubes[1].simbolo == "leon" and q.d.clubes[1].marco == 5, "guarda el escudo editado")
+	q.pintar(q.d.clubes[1], Equipos.original(1))
+	ok(q.d.clubes[1] == Equipos.original(1), "vuelve al escudo de siempre")
+	DirAccess.remove_absolute("user://escudo.json")
+	for x: Array in [["River-Plate.png", 0], ["atletico tucuman.webp", Equipos.buscar("Atlético Tucumán")], ["cualquiera.png", -1], [".png", -1]]:
+		ok(Escudos.equipo_del_archivo(x[0], q.d.clubes) == x[1], "archivo " + x[0])
+	# Una imagen propia, en un equipo que no existe para no pisar nada.
+	var img := Image.create(60, 30, false, Image.FORMAT_RGBA8)
+	img.fill_rect(Rect2i(10, 5, 40, 20), Color.RED)
+	ok(Escudos.poner(99999, Escudos.imagen(img.save_png_to_buffer())), "guarda una imagen")
+	var t := Escudos.propio({id = 99999})
+	ok(t != null and t.get_width() == Escudos.TAMANO and t.get_image().get_pixel(5, 96).r > 0.9 and t.get_image().get_pixel(96, 5).a == 0.0, "la recorta y la centra")
+	Escudos.sacar(99999)
+	ok(Escudos.propio({id = 99999}) == null, "y la saca")
+	ok(Escudos.imagen("no soy una imagen".to_utf8_buffer()) == null and not Escudos.poner(99999, null), "rechaza lo que no es una imagen")
+	p.free()
+	q.free()
+
+
+func _prueba() -> void:
+	var p := _partida()
+	for pais in Equipos.paises():
+		var antes := 0.0
+		for paso in 11:
+			var suma := 0.0
+			for semilla in 6:
+				var tres: Array = p.ofertas_de_prueba(pais, paso / 10.0, _azar(semilla))
+				ok(tres.size() == 3 and tres[0] != tres[1] and tres[1] != tres[2] and tres[0] != tres[2], "tres clubes distintos en " + pais)
+				for id: int in tres:
+					ok(Equipos.liga(Equipos.original(id).liga).pais == pais, "son de " + pais)
+					suma += Equipos.original(id).fuerza
+			ok(suma >= antes - 12.0, "mejor prueba, mejores clubes: " + pais)
+			antes = suma
+	var peor: Array = p.ofertas_de_prueba("Argentina", 0.0, _azar(1))
+	var mejor: Array = p.ofertas_de_prueba("Argentina", 1.0, _azar(1))
+	ok(peor.all(func(id): return Equipos.original(id).liga == "arg3"), "con cero puntos, al Ascenso")
+	ok(mejor.any(func(id): return Equipos.original(id).liga == "arg1"), "una prueba perfecta llega a Primera")
+	p.free()
 
 
 func _camino() -> void:

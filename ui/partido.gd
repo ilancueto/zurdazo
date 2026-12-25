@@ -3,11 +3,11 @@ extends Node
 ## Lleva un partido de carrera, la tanda de penales o una ronda de práctica.
 
 signal cambio
-signal relato(texto: String, minuto: int, tono: String)
+signal relato(texto: String, minuto: int, tono: String, detalle: String)
 signal termino(resumen: Dictionary)
 
 var juego: Juego
-var modo := "" ## "carrera", "practica" o "camino"
+var modo := "" ## "carrera", "practica", "prueba" o "camino"
 var paso := 0 ## nivel de El Camino
 var prox := {}
 var favor := 0
@@ -19,6 +19,7 @@ var total := 5
 var minuto := 0
 var revancha := false
 var fallos := 0
+var puntos := 0 ## los de la prueba de jugadores
 var tanda := {} ## {mios: [], suyos: []}
 var azar := RandomNumberGenerator.new()
 var _sit := {}
@@ -122,6 +123,55 @@ func arrancar_practica() -> void:
 	_practica()
 
 
+## La prueba de jugadores con la que empieza una carrera: tres ejercicios de tres pelotas.
+const PRUEBA := [
+	{nombre = "Definición", dice = "Tres remates al arco", tipo = "practica", nivel = [0.05, 0.2, 0.35]},
+	{nombre = "Tiro libre", dice = "Tres tiros con barrera", tipo = "libre", nivel = [0.05, 0.2, 0.35]},
+	{nombre = "En equipo", dice = "Pasá, conducí o rematá: vale el gol", tipo = "jugada", nivel = [0.05, 0.15, 0.3]},
+]
+const PUNTOS := {gol = 10, atajada = 4, palo = 4}
+const PREDIO := {nombre = "La prueba", sigla = "PRU", c1 = "f4f4f0", c2 = "1f4fd8", dibujo = 9, short = "14213d", medias = "f4f4f0", tinta = "14213d", simbolo = "estrella", marco = 2, cabe = 3, forma = "tribunas", estadio = "Predio Las Palmeras", ciudad = "La prueba"}
+const PECHERAS := {nombre = "Pecheras", sigla = "PEC", c1 = "ff7a1a", c2 = "17181c", dibujo = 0, simbolo = "estrella", marco = 2}
+
+
+static func maximo_prueba() -> int:
+	return PRUEBA.size() * 3 * PUNTOS.gol
+
+
+func arrancar_prueba(jugador: Dictionary) -> void:
+	modo = "prueba"
+	goles = 0
+	puntos = 0
+	hechas = []
+	tanda = {}
+	total = PRUEBA.size() * 3
+	juego.memoria = []
+	juego.at_fijo = {potencia = 46, precision = 46, efecto = 46, pase = 46, gambeta = 46}
+	juego.cancha.armar(PREDIO, 0, PECHERAS)
+	juego.vestir(Juego.ropa_mia(PREDIO, jugador), PECHERAS)
+	Sonido.toca("silbato")
+	cambio.emit()
+	_prueba()
+
+
+func _prueba() -> void:
+	var n := hechas.size()
+	var x: Dictionary = PRUEBA[n / 3]
+	_sit = Jugada.situacion(x.tipo, x.nivel[n % 3], azar)
+	juego.preparar(_sit)
+	if n % 3 == 0:
+		juego.memoria = []
+		relato.emit(x.nombre, 0, "rep", x.dice)
+
+
+func _fin_prueba() -> void:
+	juego.at_fijo = {}
+	Sonido.toca("final")
+	Sonido.toca("aplauso")
+	modo = ""
+	termino.emit({modo = "prueba", puntos = puntos, goles = goles, hechas = hechas.duplicate()})
+
+
 func _practica() -> void:
 	var d := clampf(goles * 0.055, 0.0, 1.0)
 	_sit = Jugada.situacion("libre" if goles >= 4 and goles % 4 == 0 else "practica", d, azar)
@@ -145,7 +195,7 @@ func tramo() -> void:
 		cambio.emit()
 		Sonido.toca("bronca")
 		_hinchada(6.0)
-		relato.emit("Gol de " + Partida.club(prox.rival).nombre, minuto, "mal")
+		relato.emit("Gol de " + Partida.club(prox.rival).nombre, minuto, "mal", "")
 		await _pausa(1.7)
 	elif r < s.ellos + s.nosotros:
 		favor += 1
@@ -154,7 +204,7 @@ func tramo() -> void:
 		Sonido.toca("gol")
 		juego.cancha.euforia(1.4)
 		_hinchada(3.0)
-		relato.emit("¡Gol de un compañero!", minuto, "bien")
+		relato.emit("¡Gol de un compañero!", minuto, "bien", "")
 		await _pausa(1.7)
 	if not vivo():
 		return
@@ -210,6 +260,17 @@ func _termino_chance(r: Dictionary) -> void:
 		else:
 			_practica()
 		return
+	if modo == "prueba":
+		var suma: int = PUNTOS.get(r.resultado, 0)
+		puntos += suma
+		goles += int(r.resultado == "gol")
+		hechas.append(suma)
+		cambio.emit()
+		if hechas.size() < total:
+			_prueba()
+		else:
+			_fin_prueba()
+		return
 	if modo != "carrera":
 		return
 	if not tanda.is_empty():
@@ -218,7 +279,7 @@ func _termino_chance(r: Dictionary) -> void:
 	var gol: bool = r.resultado == "gol"
 	if not gol and revancha:
 		revancha = false
-		relato.emit("Revancha: va de nuevo", minuto, "rep")
+		relato.emit("Revancha: va de nuevo", minuto, "rep", "")
 		await _pausa(1.1)
 		if vivo():
 			juego.preparar(Jugada.situacion(_sit.tipo, _sit.dificultad, azar))
@@ -253,7 +314,7 @@ func _fin_practica() -> void:
 func _final() -> void:
 	if prox.tipo != "liga" and favor == contra:
 		tanda = {mios = [], suyos = []}
-		relato.emit("Empate: se define por penales", 90, "rep")
+		relato.emit("Empate: se define por penales", 90, "rep", "")
 		cambio.emit()
 		await _pausa(1.8)
 		if vivo():
@@ -297,7 +358,7 @@ func _penal(gol: bool) -> void:
 		tanda.suyos.append(ellos)
 		cambio.emit()
 		Sonido.toca("bronca" if ellos else "gol")
-		relato.emit(Partida.club(prox.rival).nombre + (": gol" if ellos else ": ¡lo erró!"), 90, "mal" if ellos else "bien")
+		relato.emit(Partida.club(prox.rival).nombre + (": gol" if ellos else ": ¡lo erró!"), 90, "mal" if ellos else "bien", "")
 		await _pausa(1.5)
 		if not vivo():
 			return

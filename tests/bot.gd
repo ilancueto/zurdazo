@@ -34,7 +34,7 @@ func _correr() -> void:
 	Engine.time_scale = 12.0
 	await get_tree().process_frame
 	# Recorre las pantallas sin carrera.
-	for t in ["Cómo se juega", "volver", "ajustes", "Repetición de los goles: sí", "Livianos", "Completos", "Automático", "volver", "Ir a Equipos", "Brasil", "Flamengo", "Editar club", "Aros", "volver", "volver", "volver", "Ir a Tienda"]:
+	for t in ["Cómo se juega", "volver", "ajustes", "Repetición de los goles: sí", "Livianos", "Completos", "Automático", "volver", "Ir a Equipos", "Brasil", "Flamengo", "Editar club", "Aros", "Cambiar símbolo", "simbolo leon", "volver", "volver", "volver", "Ir a Tienda"]:
 		await tocar(t)
 	await tienda_entera()
 	if not mejoras:
@@ -47,6 +47,13 @@ func _correr() -> void:
 	await tocar("Empezar carrera")
 	await tocar("Otro")
 	await tocar("+")
+	await tocar("Ir a la prueba")
+	while main.actual.is_null() or main.actual.get_method() != "ofertas":
+		await jugar()
+	var tres := botones().filter(func(b): return clave(b).begins_with("oferta"))
+	revisar(tres.size() == 3, "la prueba dio %d ofertas" % tres.size())
+	print("prueba: %d puntos, %s" % [main.carrera._borrador.prueba.puntos, main.carrera._borrador.ofertas.map(func(i): return P.club(i).nombre)])
+	await tocar(clave(tres[2]))
 	await tocar("Firmar")
 	revisar(P.hay_carrera(), "no empezó la carrera")
 	var antes := Time.get_ticks_msec()

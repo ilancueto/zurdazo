@@ -10,6 +10,7 @@ const ATRIBUTOS := {
 }
 const ZONA_DESDE := 21 ## con esta cantidad de clubes la liga se parte en dos zonas y termina en liguilla
 const DE_CLUB := ["nombre", "sigla", "c1", "c2", "dibujo"]
+const DE_ESCUDO := ["simbolo", "marco"]
 const PIELES := ["f3cfb0", "dca57d", "b97a50", "8a5433", "5a3520"]
 const PELOS := ["17120f", "4a2c1a", "8c5a2b", "d8b15a", "b5432a", "d9d9d9"]
 
@@ -58,8 +59,8 @@ func _texto() -> String:
 		var a: Dictionary = d.clubes[i]
 		var b := Equipos.original(i)
 		var x := {}
-		if (DE_CLUB + Liga.EXTRAS).any(func(k): return a.get(k) != b.get(k)):
-			for k in DE_CLUB + Liga.EXTRAS:
+		if (DE_CLUB + DE_ESCUDO + Liga.EXTRAS).any(func(k): return a.get(k) != b.get(k)):
+			for k in DE_CLUB + DE_ESCUDO + Liga.EXTRAS:
 				if a.has(k):
 					x[k] = a[k]
 		if a.fuerza != b.fuerza:
@@ -83,7 +84,7 @@ static func _con_cambios(cambios: Dictionary) -> Array:
 static func pintar(club: Dictionary, con: Dictionary) -> void:
 	for k in Liga.EXTRAS:
 		club.erase(k)
-	for k in DE_CLUB + Liga.EXTRAS:
+	for k in DE_CLUB + DE_ESCUDO + Liga.EXTRAS:
 		if con.has(k):
 			club[k] = con[k]
 
@@ -322,11 +323,23 @@ func atributos() -> Dictionary:
 	return out
 
 
-## Los clubes donde se puede debutar: la categoría más baja del país, o los más chicos si hay una sola.
-static func de_entrada(pais: String) -> Array:
-	var l: Dictionary = Equipos.ligas_de(pais)[-1]
-	var ids := Equipos.de_liga(l.id)
-	return ids if l.nivel > 0 else ids.slice(-8)
+## Tres ofertas según la prueba (`nota` de 0 a 1), de la más grande a la más chica.
+## Con cero puntos te quieren los más humildes del país; con una prueba perfecta, equipos de arriba, nunca los mejores.
+static func ofertas_de_prueba(pais: String, nota: float, dado: RandomNumberGenerator) -> Array:
+	var ids := []
+	var ligas := Equipos.ligas_de(pais)
+	for l: Dictionary in ligas:
+		ids.append_array(Equipos.de_liga(l.id))
+	ids.sort_custom(func(a, b): return Equipos.original(a).fuerza < Equipos.original(b).fuerza)
+	var techo := 0.8 if ligas.size() > 1 else 0.6
+	var ancho := maxi(5, ids.size() / 9)
+	var desde := roundi(clampf(nota, 0.0, 1.0) * (ids.size() * techo - ancho))
+	var cerca := ids.slice(desde, desde + ancho)
+	var out := []
+	while out.size() < 3:
+		out.append(cerca.pop_at(dado.randi() % cerca.size()))
+	out.sort_custom(func(a, b): return Equipos.original(a).fuerza > Equipos.original(b).fuerza)
+	return out
 
 
 func empezar(jugador: Dictionary, club: int) -> void:

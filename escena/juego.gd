@@ -165,6 +165,7 @@ static func ropa(club: Dictionary) -> Dictionary:
 	for k in ["c1", "c2", "c3", "dibujo", "short", "medias", "tinta"]:
 		if club.has(k):
 			out[k] = club[k]
+	out.escudo = club.get("escudo", club)
 	return out
 
 
@@ -193,6 +194,7 @@ static func alternativa(mio: Dictionary, otro: Dictionary) -> Dictionary:
 	if Vector3(a.r - b.r, a.g - b.g, a.b - b.b).length() > 0.45:
 		return otro
 	var out := otro.duplicate()
+	out.escudo = otro # la camiseta cambia; el escudo no
 	for k in Liga.EXTRAS:
 		out.erase(k)
 	var c := Color(otro.c2)
