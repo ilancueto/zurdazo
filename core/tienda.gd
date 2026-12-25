@@ -29,6 +29,9 @@ const COSAS := {
 	f_salto = {rubro = "festejos", nombre = "Salto y puño", texto = "Con toda la bronca", pose = "salto"},
 	f_baile = {rubro = "festejos", nombre = "Cumbia", texto = "Cadera y pasito", pose = "baile"},
 	f_estatua = {rubro = "festejos", nombre = "Estatua", texto = "Quieto y serio", pose = "estatua"},
+	f_medialuna = {rubro = "festejos", nombre = "Medialuna", texto = "Vuelta en el aire", pose = "medialuna"},
+	f_saltitos = {rubro = "festejos", nombre = "Con la tribuna", texto = "Saltando con la gente", pose = "saltitos"},
+	f_senala = {rubro = "festejos", nombre = "Para vos", texto = "Señala a la platea", pose = "senala"},
 	# Mejoras: se prenden y se apagan.
 	m_ojo = {rubro = "mejoras", nombre = "Ojo de águila", texto = "Muestra el recorrido del tiro mientras lo dibujás"},
 	m_revancha = {rubro = "mejoras", nombre = "Revancha", texto = "Una vez por partido, repetís una chance fallada"},

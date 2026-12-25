@@ -31,6 +31,29 @@ func _ready() -> void:
 				var r := {piel = Partida.PIELES[i % 5], pelo = Partida.PELOS[i % 5], peinado = k[i], barba = i % 5, cara = i % 5, c1 = "8fd0f0", c2 = "ffffff", dibujo = 1, numero = 10}
 				var f := Figura.new(r); add_child(f); f.position = Vector3((i % 6 - 2.5) * 0.5, 0.0 if i < 6 else -0.5, 0 if i < 6 else -0.5); f.rotation.y = 0.5; f.poner(Figura.quieto(0))
 			cam.position = Vector3(0, 1.5, -4.0); cam.look_at(Vector3(0, 1.4, 0)); cam.fov = 24
+		"boca":
+			for i in 3:
+				var r := {piel = Partida.PIELES[[1, 3, 0][i]], pelo = Partida.PELOS[[0, 0, 1][i]], peinado = ["corto", "trencitas", "raya"][i], barba = [1, 0, 4][i], cara = [0, 3, 4][i], c1 = "ffffff", c2 = "d22630", dibujo = 2, numero = 10}
+				var f := Figura.new(r); add_child(f); f.position = Vector3((i - 1) * 0.3, 0, 0); f.rotation.y = [0.3, 0.0, -0.4][i]; f.poner({}); f.gesto(["grito", "sonrisa", "bronca"][i])
+			cam.position = Vector3(0, 1.68, -3.0); cam.look_at(Vector3(0, 1.68, 0)); cam.fov = 9
+		"mocion":
+			# a[3]: movimiento; seis momentos seguidos.
+			var nombre: String = a[3] if a.size() > 3 else "remate"
+			var m := Mocion.de(nombre)
+			var c := nombre in ["correr", "trotar", "quieto", "saltos", "baile", "costado"]
+			for i in 7:
+				var t: float = (m.dura() * i / 7.0) if c else ([-0.7, -0.35, -0.12, 0.0, 0.08, 0.25, 0.6][i] if m.cero > 5 else m.dura() * i / 7.0)
+				var r := Figura.rostro(azar)
+				r.merge({c1 = "0c2a6b", c2 = "f5c518", short = "0c2a6b", medias = "0c2a6b", dibujo = 5, numero = 10})
+				var f := Figura.new(r); add_child(f); f.poner(m.pose(t, c)); f.position = Vector3((i - 3) * 1.25, 0, 0) + m.lugar(t).rotated(Vector3.UP, -PI / 2) * (0.35 if not c else 0.0); f.rotation.y = -PI / 2
+			cam.position = Vector3(0, 1.4, 8.4); cam.look_at(Vector3(0, 0.95, 0)); cam.fov = 34
+		"uno":
+			var poses := [Figura.quieto(0), Figura.correr(1.2), Figura.patear(0.15)]
+			for i in 3:
+				var r := Figura.rostro(azar)
+				r.merge({c1 = "0c2a6b", c2 = "f5c518", short = "0c2a6b", medias = "0c2a6b", dibujo = 5, numero = 10})
+				var f := Figura.new(r); add_child(f); f.position = Vector3((i - 1) * 1.1, 0, 0); f.rotation.y = [0.5, 1.2, 2.6][i]; f.poner(poses[i]); f.gesto(["normal", "foco", "esfuerzo"][i])
+			cam.position = Vector3(0, 1.3, -4.2); cam.look_at(Vector3(0, 0.95, 0)); cam.fov = 32
 		"publico":
 			# Plancha de hinchas: fila 0 tranquilos, fila 1 festejando. Se saca dos veces (remera blanca y negra) para separar la tela.
 			get_window().transparent_bg = true

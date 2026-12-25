@@ -3,25 +3,22 @@ extends Node3D
 ## Una persona: malla continua con esqueleto, ropa y cara pintadas por shader.
 ## Las poses son funciones del tiempo. Mira hacia -Z; su derecha es +X. Ángulo X positivo = hacia adelante.
 
-const HUESOS := ["cadera", "torso", "cabeza", "bI", "bD", "aI", "aD", "hI", "hD", "mI", "mD", "pI", "pD", "tI", "tD"]
-const PADRES := [-1, 0, 1, 1, 1, 3, 4, 5, 6, 0, 0, 9, 10, 11, 12]
-const LUGARES := [Vector3(0, 0.93, 0), Vector3(0, 0.09, 0), Vector3(0, 0.475, 0), Vector3(-0.185, 0.42, 0), Vector3(0.185, 0.42, 0),
-	Vector3(0, -0.285, 0), Vector3(0, -0.285, 0), Vector3(0, -0.255, 0), Vector3(0, -0.255, 0), Vector3(-0.095, -0.02, 0), Vector3(0.095, -0.02, 0),
-	Vector3(0, -0.42, 0), Vector3(0, -0.42, 0), Vector3(0, -0.41, 0), Vector3(0, -0.41, 0)]
-## Pose en la que se modeló la malla (ver herramientas/gente.py).
-const MODELADO := {bI = Vector3(0, 0, -0.65), bD = Vector3(0, 0, 0.65), mI = Vector3(0, 0, -0.12), mD = Vector3(0, 0, 0.12)}
+const HUESOS := Medidas.HUESOS
+const PADRES := Medidas.PADRES
+const LUGARES := Medidas.LUGARES
+const TOBILLO := Medidas.TOBILLO
 
 const PEINADOS := {
 	pelado = "Pelado", rapado = "Al ras", corto = "Corto", jopo = "Jopo", raya = "Raya al costado", rulos = "Rulos", afro = "Afro",
 	largo = "Largo", vincha = "Largo con vincha", cresta = "Cresta", rodete = "Rodete", trencitas = "Trencitas",
 }
 const BARBAS := ["Sin barba", "De dos días", "Bigote", "Candado", "Tupida"]
-const CARAS := 5
-const CORRE_BOCA := [0.0, 0.004, -0.004, 0.0, 0.008]
+const CARAS := 8
 const OJOS := ["3a2214", "5a3a1c", "2b1a10", "4f6b3a", "4a7296"]
+## Cuánto de cada deformación de la cara: boca, sonrisa, enojo, pena, párpado.
 const GESTOS := {
-	normal = [0.0, 0.0, 0.0], foco = [0.0, 0.0, 0.75], grito = [0.5, 1.0, 0.35], sonrisa = [1.0, 0.25, 0.0], bronca = [-1.0, 0.0, 1.0],
-	pena = [-0.9, 0.12, -0.7], esfuerzo = [-0.2, 0.5, 0.9],
+	normal = [0.0, 0.0, 0.0, 0.0, 0.0], foco = [0.0, 0.0, 0.7, 0.0, 0.0], grito = [1.0, 0.75, 0.35, 0.0, 0.1], sonrisa = [0.12, 1.0, 0.0, 0.0, 0.0],
+	bronca = [0.35, 0.0, 1.0, 0.35, 0.0], pena = [0.1, 0.0, 0.0, 1.0, 0.15], esfuerzo = [0.45, 0.0, 0.9, 0.1, 0.2],
 }
 
 static var _materiales := {}
@@ -32,7 +29,9 @@ var cuerpo := Node3D.new()
 var esqueleto := Skeleton3D.new()
 var _mat_cuerpo := ShaderMaterial.new()
 var _mat_cara := ShaderMaterial.new()
-var _gesto := Vector3.ZERO
+var _gesto := PackedFloat32Array([0, 0, 0, 0, 0])
+var _cara: MeshInstance3D
+var _pestaneo := randf() * 4.0
 
 
 static func material(hex: String) -> StandardMaterial3D:
@@ -59,7 +58,7 @@ static func rostro(azar: RandomNumberGenerator) -> Dictionary:
 		cortes = ["rapado", "rapado", "corto", "afro", "trencitas", "trencitas", "rulos", "pelado", "cresta"]
 	return {
 		piel = Partida.PIELES[piel], pelo = Partida.PELOS[pelos[azar.randi() % pelos.size()]], peinado = cortes[azar.randi() % cortes.size()],
-		barba = [0, 0, 0, 1, 1, 1, 2, 3, 4, 4][azar.randi() % 10], cara = azar.randi() % CARAS,
+		barba = [0, 0, 0, 1, 1, 1, 2, 3, 4, 4][azar.randi() % 10], cara = ([0, 2, 4, 5, 7] if piel < 2 else ([1, 2, 7, 6] if piel < 3 else [3, 6, 1, 3]))[azar.randi() % 4],
 		ojos = OJOS[azar.randi() % (5 if piel < 2 else 3)], cejas = azar.randf_range(0.8, 1.3), alto = azar.randf_range(0.965, 1.04), ancho = azar.randf_range(0.96, 1.06),
 	}
 
@@ -76,18 +75,15 @@ func _init(a: Dictionary) -> void:
 	cuerpo.add_child(esqueleto)
 	for i in HUESOS.size():
 		esqueleto.add_bone(HUESOS[i])
+	for i in HUESOS.size():
 		if PADRES[i] >= 0:
 			esqueleto.set_bone_parent(i, PADRES[i])
 		esqueleto.set_bone_rest(i, Transform3D(Basis(), LUGARES[i]))
 		esqueleto.set_bone_pose_position(i, LUGARES[i])
 	if not _piel:
 		_piel = Skin.new()
-		var g: Array[Transform3D] = []
 		for i in HUESOS.size():
-			var l := Transform3D(Basis.from_euler(MODELADO.get(HUESOS[i], Vector3.ZERO)), LUGARES[i])
-			g.append(l if PADRES[i] < 0 else g[PADRES[i]] * l)
-			_piel.add_bind(i, g[i].affine_inverse())
-	var suf := "_l" if a.get("simple", false) else ""
+			_piel.add_bind(i, Medidas.MODELADO[i].affine_inverse())
 	var arquero: bool = a.has("guantes")
 	var piel := Color(a.get("piel", "dca57d"))
 	var pelo := Color(a.get("pelo", "17120f"))
@@ -97,21 +93,21 @@ func _init(a: Dictionary) -> void:
 			["bot1", Color(a.get("bot1", "1b1b1f"))], ["bot2", Color(a.get("bot2", "ffffff"))], ["guantes", Color(a.get("guantes", "ffffff"))],
 			["dibujo", int(a.get("dibujo", 0))], ["numero", int(a.get("numero", 0))], ["larga", arquero], ["tinta", tinta(a)], ["digitos", preload("res://arte/numeros.png")]]:
 		_mat_cuerpo.set_shader_parameter(par[0], par[1])
-	_parte(("arquero" if arquero else "jugador") + suf, _mat_cuerpo)
+	_parte("arquero" if arquero else "jugador", _mat_cuerpo)
 	var peinado: String = a.get("peinado", "corto")
 	var barba: int = a.get("barba", 0)
 	var cara: int = a.get("cara", 0)
 	_mat_cara.shader = _shader("cara")
 	for par in [["piel", piel], ["pelo", pelo], ["iris", Color(a.get("ojos", OJOS[0]))], ["cejas", a.get("cejas", 1.0)], ["barba", barba],
-			["rapado", {pelado = 0.0, rapado = 0.82}.get(peinado, 1.0)], ["largo", CORRE_BOCA[cara]], ["azar", randf()]]:
+			["rapado", {pelado = 0.12, rapado = 0.8, cresta = 0.75, trencitas = 0.35}.get(peinado, 0.95)], ["pinta_a", preload("res://arte/cara_a.png")], ["pinta_b", preload("res://arte/cara_b.png")]]:
 		_mat_cara.set_shader_parameter(par[0], par[1])
-	_parte("cara%d%s" % [cara, suf], _mat_cara)
+	_cara = _parte("cara%d" % (cara % CARAS), _mat_cara)
 	if not peinado in ["pelado", "rapado"]:
-		_parte("pelo_%s%s" % ["largo" if peinado == "vincha" else peinado, suf], _mata(pelo))
+		_parte("pelo_" + ("largo" if peinado == "vincha" else peinado), _mata(pelo, peinado))
 	if peinado == "vincha":
-		_parte("pelo_vincha" + suf, _mata(Color(a.c2 if a.c2 != a.get("pelo", "") else a.c1), 0.0))
+		_parte("pelo_vincha", _mata(Color(a.c2 if a.c2 != a.get("pelo", "") else a.c1), "vincha"))
 	if barba == 4:
-		_parte("pelo_barba" + suf, _mata(pelo))
+		_parte("pelo_barba", _mata(pelo, "barba"))
 	cuerpo.scale = Vector3(a.get("ancho", 1.0), a.get("alto", 1.0), a.get("ancho", 1.0))
 
 
@@ -127,21 +123,25 @@ static func tinta(a: Dictionary) -> Color:
 	return Color("111318") if medio > 0.5 else Color.WHITE
 
 
-static func _mata(tono: Color, mecha := 1.0) -> ShaderMaterial:
+static func _mata(tono: Color, cual: String) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = _shader("pelo")
 	m.set_shader_parameter("tono", tono)
-	m.set_shader_parameter("mecha", mecha)
+	m.set_shader_parameter("hebra", {rulos = 230.0, afro = 330.0, trencitas = 900.0, barba = 780.0}.get(cual, 640.0))
+	m.set_shader_parameter("rizo", {rulos = 1.0, afro = 0.7}.get(cual, 0.0))
 	return m
 
 
-func _parte(nombre: String, mat: Material) -> void:
+func _parte(nombre: String, mat: Material) -> MeshInstance3D:
 	var m := MeshInstance3D.new()
 	m.mesh = load("res://arte/gente/%s.res" % nombre)
 	m.material_override = mat
 	m.skin = _piel
 	esqueleto.add_child(m)
 	m.skeleton = NodePath("..")
+	if nombre.begins_with("pelo"):
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return m
 
 
 func mirar(hacia: Vector3) -> void:
@@ -152,38 +152,65 @@ func mirar(hacia: Vector3) -> void:
 
 ## Gira la cabeza (hasta donde da el cuello) y los ojos hacia un punto del mundo.
 func ojear(hacia: Vector3, w := 1.0) -> void:
-	var g := esqueleto.global_transform * esqueleto.get_bone_global_pose(1)
+	var g := esqueleto.global_transform * esqueleto.get_bone_global_pose(PADRES[2])
 	var d := (g.basis.inverse() * (hacia - g * LUGARES[2])).normalized()
 	var giro := atan2(-d.x, -d.z)
 	var alza := asin(clampf(d.y, -1.0, 1.0))
 	var q := Quaternion.from_euler(Vector3(clampf(alza, -0.8, 0.7), clampf(giro, -1.15, 1.15), 0))
 	esqueleto.set_bone_pose_rotation(2, esqueleto.get_bone_pose_rotation(2).slerp(q, w * 0.85))
-	_mat_cara.set_shader_parameter("mirada", Vector2(clampf(-giro, -1.0, 1.0) * 0.5, clampf(alza, -1.0, 1.0) * 0.5) * w)
+	_mat_cara.set_shader_parameter("mirada", Vector2(clampf(-giro, -1.0, 1.0) * 0.35, clampf(alza, -1.0, 1.0) * 0.25) * w)
 
 
 func gesto(cual: String, w := 1.0) -> void:
 	var g: Array = GESTOS[cual]
-	_gesto = _gesto.lerp(Vector3(g[0], g[1], g[2]), w)
-	_mat_cara.set_shader_parameter("sonrisa", _gesto.x)
-	_mat_cara.set_shader_parameter("boca", _gesto.y)
-	_mat_cara.set_shader_parameter("enojo", _gesto.z)
+	var t := fmod(Time.get_ticks_msec() / 1000.0 + _pestaneo, 3.7)
+	var cierra := 1.0 - smoothstep(0.0, 0.07, absf(t - 0.1))
+	for i in 5:
+		_gesto[i] = lerpf(_gesto[i], g[i], w)
+		_cara.set_blend_shape_value(i, maxf(_gesto[i], cierra) if i == 4 else _gesto[i])
+
+
+static func giro(x: Variant) -> Quaternion:
+	return x if x is Quaternion else Quaternion.from_euler(x)
+
+
+## Las poses a mano hablan de "torso", "cabeza" y brazos; acá se reparten en la columna, el cuello y los hombros,
+## para poder mezclarlas con las capturadas, que traen todos los huesos.
+static func completa(p: Dictionary) -> Dictionary:
+	if p.has("pecho"):
+		return p
+	var out := p.duplicate()
+	for par in [["torso", "pecho", 0.45], ["cabeza", "cuello", 0.6]]:
+		var q := giro(p.get(par[0], Vector3.ZERO))
+		out[par[0]] = Quaternion.IDENTITY.slerp(q, par[2])
+		out[par[1]] = Quaternion.IDENTITY.slerp(q, 1.0 - par[2])
+	for lado in ["I", "D"]:
+		# Al levantar el brazo, sube también el hombro.
+		var b := giro(p.get("b" + lado, Vector3.ZERO))
+		var k := Quaternion(Vector3.BACK, smoothstep(-0.5, 1.0, (b * Vector3.DOWN).y) * (-0.55 if lado == "I" else 0.55))
+		out["k" + lado] = k
+		out["b" + lado] = k.inverse() * b
+	return out
 
 
 ## `libre`: no apoya los pies en el piso (saltos, vuelos).
 func poner(p: Dictionary) -> void:
+	p = completa(p)
 	for i in HUESOS.size():
-		esqueleto.set_bone_pose_rotation(i, Quaternion.from_euler(p.get(HUESOS[i], Vector3.ZERO)))
+		esqueleto.set_bone_pose_rotation(i, giro(p.get(HUESOS[i], Vector3.ZERO)))
 	var baja: Vector3 = p.get("baja", Vector3.ZERO)
 	esqueleto.set_bone_pose_position(0, LUGARES[0] + baja)
 	cuerpo.rotation = p.get("cuerpo", Vector3.ZERO)
 	cuerpo.position = Vector3.ZERO
 	if p.has("libre"):
+		if p.has("aire") and p.aire.y > 0.3:
+			esqueleto.set_bone_pose_position(0, Vector3(LUGARES[0].x, p.aire.y * 0.985, LUGARES[0].z))
 		return
 	# El punto más bajo queda justo en el pasto, y ese pie se apoya plano.
 	var alturas := []
 	for lado in 2:
 		var t := esqueleto.get_bone_global_pose(13 + lado)
-		alturas.append(t.origin.y - 0.08)
+		alturas.append(t.origin.y - TOBILLO)
 	var piso := minf(alturas[0], alturas[1])
 	for lado in 2:
 		if not p.has(HUESOS[13 + lado]):
@@ -195,7 +222,7 @@ func poner(p: Dictionary) -> void:
 			esqueleto.set_bone_pose_rotation(13 + lado, apoyado.slerp(suelto, smoothstep(0.03, 0.22, alturas[lado] - piso)))
 	for lado in 2:
 		var t := esqueleto.get_bone_global_pose(13 + lado)
-		piso = minf(piso, minf((t * Vector3(0, -0.075, -0.13)).y, (t * Vector3(0, -0.075, 0.05)).y))
+		piso = minf(piso, minf((t * Vector3(0, 0.004 - TOBILLO, -0.15)).y, (t * Vector3(0, 0.004 - TOBILLO, 0.055)).y))
 		piso = minf(piso, esqueleto.get_bone_global_pose(11 + lado).origin.y - 0.06)
 	esqueleto.set_bone_pose_position(0, LUGARES[0] + Vector3(baja.x, baja.y - piso + maxf(0.0, p.get("aire", Vector3.ZERO).y), baja.z))
 
@@ -242,54 +269,54 @@ func hueso(nombre: String) -> Vector3:
 
 
 static func mezcla(a: Dictionary, b: Dictionary, w: float) -> Dictionary:
-	w = clampf(w, 0.0, 1.0)
+	if w <= 0.0:
+		return a
+	if w >= 1.0:
+		return b
+	if a.has("pecho") != b.has("pecho"):
+		a = completa(a)
+		b = completa(b)
 	var out := {}
 	for k in a:
-		out[k] = a[k].lerp(b.get(k, Vector3.ZERO), w)
+		out[k] = _entre(a[k], b.get(k, Vector3.ZERO), w)
 	for k in b:
 		if not a.has(k):
-			out[k] = Vector3.ZERO.lerp(b[k], w)
+			out[k] = _entre(Vector3.ZERO, b[k], w)
 	return out
+
+
+static func _entre(a: Variant, b: Variant, w: float) -> Variant:
+	if a is Quaternion or b is Quaternion:
+		return giro(a).slerp(giro(b), w)
+	return a.lerp(b, w)
 
 
 static func quieto(t: float) -> Dictionary:
-	var r := sin(t * 2.2) * 0.03
-	var peso := sin(t * 0.55) * 0.05
-	return {cadera = Vector3(0, 0, peso * 0.5), torso = Vector3(-0.06 + r * 0.6, 0, -peso * 0.6), cabeza = Vector3(0.05, 0, 0), bI = Vector3(0.12, 0, -0.2 - r), bD = Vector3(0.12, 0, 0.2 + r),
-		aI = Vector3(0.38, 0, 0.05), aD = Vector3(0.38, 0, -0.05), mI = Vector3(0.1, 0.12, -0.1 - peso * 0.5), mD = Vector3(0.06, -0.12, 0.1 - peso * 0.5),
-		pI = Vector3(-0.2, 0, 0), pD = Vector3(-0.14, 0, 0)}
+	return Mocion.de("quieto2").pose(t, true)
 
 
-## Un ciclo cada TAU. La pierna que vuelve va doblada; los brazos, al revés que las piernas.
+## Un ciclo (dos pasos) cada TAU. A velocidad real, el ciclo dura CICLO segundos y avanza CORRE metros por segundo.
+const CICLO := 0.733
+const CORRE := 3.6
 static func correr(fase: float) -> Dictionary:
-	var out := {torso = Vector3(-0.24, sin(fase) * 0.2, 0), cadera = Vector3(-0.05, -sin(fase) * 0.13, sin(fase) * 0.03), cabeza = Vector3(0.2, -sin(fase) * 0.08, 0),
-		aire = Vector3(0, 0.05 * absf(sin(fase)), 0)}
-	for lado: float in [-1.0, 1.0]:
-		var s := "I" if lado < 0.0 else "D"
-		var f := fase + (0.0 if lado < 0.0 else PI)
-		var adelante := sin(f)
-		var vuelve := maxf(0.0, cos(f + 0.35))
-		out["m" + s] = Vector3(0.28 + adelante * 0.82, 0, lado * 0.04)
-		out["p" + s] = Vector3(-0.28 - vuelve * 1.45 - maxf(0.0, -adelante) * 0.2, 0, 0)
-		out["b" + s] = Vector3(-adelante * 0.85 - 0.05, 0, lado * 0.2)
-		out["a" + s] = Vector3(1.45 - adelante * 0.25, 0, -lado * 0.25)
-	return out
+	return Mocion.de("correr").pose(fase / TAU * CICLO, true)
 
 
-## `t` en segundos, 0 es el contacto. La zurda pega, por algo se llama así. `fuerza` 0..1.
+static func trotar(fase: float) -> Dictionary:
+	return Mocion.de("trotar").pose(fase / TAU * 0.8, true)
+
+
+static func costado(t: float) -> Dictionary:
+	return Mocion.de("costado").pose(t, true)
+
+
+## Qué captura usa cada golpe. `t` en segundos, 0 es el contacto. La zurda pega, por algo se llama así.
+static func golpe(que: String, fuerza: float, larga := false) -> Mocion:
+	return Mocion.de("penal" if larga else ("pase" if que == "pase" or fuerza < 0.3 else "remate"))
+
+
 static func patear(t: float, fuerza := 0.7) -> Dictionary:
-	var f := lerpf(0.55, 1.12, fuerza)
-	var atras := {cadera = Vector3(0.08, 0.3 * f, 0.05), torso = Vector3(0.12 * f, 0.4 * f, 0.16), cabeza = Vector3(-0.25, -0.35, 0), mI = Vector3(-0.95 * f, 0, -0.14), pI = Vector3(-1.75 * f, 0, 0),
-		mD = Vector3(0.42, 0, 0.12), pD = Vector3(-0.5, 0, 0), bD = Vector3(0.55 * f, 0, 1.3 * f), aD = Vector3(0.45, 0, 0), bI = Vector3(-0.85 * f, 0, -0.65), aI = Vector3(0.7, 0, 0)}
-	var toque := {cadera = Vector3(-0.02, -0.12 * f, 0.1), torso = Vector3(-0.22, -0.1, 0.2), cabeza = Vector3(-0.35, 0.05, 0), mI = Vector3(0.42, 0, -0.1), pI = Vector3(-0.42, 0, 0),
-		mD = Vector3(0.05, 0, 0.16), pD = Vector3(-0.32, 0, 0), bD = Vector3(0.1, 0, 1.15 * f), aD = Vector3(0.5, 0, 0), bI = Vector3(0.35 * f, 0, -0.6), aI = Vector3(0.6, 0, 0)}
-	var sigue := {cadera = Vector3(0.1, -0.42 * f, 0.08), torso = Vector3(-0.28 * f, -0.32 * f, 0.08), cabeza = Vector3(0.05, 0.4, 0), mI = Vector3(1.45 * f, 0, 0.22), pI = Vector3(-0.28, 0, 0),
-		mD = Vector3(-0.18, 0, 0.08), pD = Vector3(-0.16, 0, 0), tD = Vector3(-0.35 * f, 0, 0), bD = Vector3(-0.75 * f, 0, 0.8), aD = Vector3(0.5, 0, 0), bI = Vector3(1.0 * f, 0, -0.55), aI = Vector3(0.6, 0, 0)}
-	if t < 0.0:
-		return mezcla(atras, toque, smoothstep(-0.11, 0.0, t))
-	if t < 0.17:
-		return mezcla(toque, sigue, smoothstep(0.0, 0.17, t))
-	return mezcla(sigue, quieto(t), smoothstep(0.24, 0.75, t))
+	return mezcla(golpe("remate", fuerza).pose(t), quieto(t), smoothstep(0.75, 1.15, t))
 
 
 static func alerta(t: float) -> Dictionary:
@@ -332,7 +359,9 @@ static func festejo(cual: String, t: float) -> Dictionary:
 	var e := smoothstep(0.0, 0.3, t)
 	match cual:
 		"avion":
-			var p := correr(t * 11.0)
+			var p := correr(t * TAU / CICLO)
+			p.kI = Vector3.ZERO
+			p.kD = Vector3.ZERO
 			p.bI = Vector3(0, 0, -1.5 + sin(t * 4) * 0.25)
 			p.bD = Vector3(0, 0, 1.5 + sin(t * 4) * 0.25)
 			p.aI = Vector3.ZERO
@@ -340,32 +369,39 @@ static func festejo(cual: String, t: float) -> Dictionary:
 			p.cuerpo = Vector3(0, 0, sin(t * 4) * 0.22)
 			return p
 		"rodillas":
-			return mezcla(correr(t * 11.0), {baja = Vector3(0, -0.46, 0), torso = Vector3(0.45, 0, 0), cabeza = Vector3(0.3, 0, 0), mI = Vector3(0.1, 0, -0.18), mD = Vector3(0.1, 0, 0.18),
+			return mezcla(correr(t * TAU / CICLO), {baja = Vector3(0, -0.46, 0), torso = Vector3(0.45, 0, 0), cabeza = Vector3(0.3, 0, 0), mI = Vector3(0.1, 0, -0.18), mD = Vector3(0.1, 0, 0.18),
 				pI = Vector3(-1.62, 0, 0), pD = Vector3(-1.62, 0, 0), bI = Vector3(0.5, 0, -2.2), bD = Vector3(0.5, 0, 2.2), aI = Vector3(0.6, 0, 0), aD = Vector3(0.6, 0, 0)}, smoothstep(0.35, 0.6, t))
 		"salto":
-			var s := absf(sin(t * 4.2))
-			return {aire = Vector3(0, s * 0.55, 0), torso = Vector3(0.1, 0.2, 0), bD = Vector3(2.9 * s, 0, 0.1), aD = Vector3(0.5, 0, 0), bI = Vector3(0.4, 0, -0.4), aI = Vector3(1.8, 0, 0),
-				mI = Vector3(0.9 * s, 0, 0), pI = Vector3(-1.4 * s, 0, 0), mD = Vector3(-0.2 * s, 0, 0), pD = Vector3(-0.5 * s, 0, 0)}
+			var p := Mocion.de("salto").pose(minf(t, 1.7))
+			var puno := smoothstep(0.35, 0.7, t) * (1.0 - smoothstep(1.2, 1.6, t))
+			return mezcla(p, mezcla(p, {kD = Vector3(0, 0, 0.4), bD = Vector3(2.7, 0, -0.1), aD = Vector3(0.6, 0, 0), pecho = p.pecho, torso = p.torso, cadera = p.cadera, cuello = p.cuello, cabeza = p.cabeza, aire = p.aire,
+				mI = p.mI, mD = p.mD, pI = p.pI, pD = p.pD, tI = p.tI, tD = p.tD, bI = p.bI, aI = p.aI, kI = p.kI}, puno), 1.0)
 		"baile":
-			var b := sin(t * 7.5)
-			return {cadera = Vector3(0, b * 0.45, b * 0.16), torso = Vector3(-0.05, -b * 0.4, -b * 0.16), baja = Vector3(b * 0.08, -0.06 + absf(b) * 0.03, 0),
-				bI = Vector3(1.0 + b * 0.5, 0, -0.5), bD = Vector3(1.0 - b * 0.5, 0, 0.5), aI = Vector3(1.5, 0, 0), aD = Vector3(1.5, 0, 0),
-				mI = Vector3(0.3 + maxf(0, b) * 0.4, 0, -0.1), mD = Vector3(0.3 + maxf(0, -b) * 0.4, 0, 0.1), pI = Vector3(-0.5 - maxf(0, b) * 0.6, 0, 0), pD = Vector3(-0.5 - maxf(0, -b) * 0.6, 0, 0)}
+			return Mocion.de("baile").pose(t * 1.05, true)
+		"medialuna":
+			var m := Mocion.de("medialuna")
+			return m.pose(minf(t, m.dura() - 0.1)).merged({libre = Vector3.ONE})
+		"saltitos":
+			var p := Mocion.de("saltos").pose(t, true)
+			p.merge({kI = Vector3(0, 0, -0.45), kD = Vector3(0, 0, 0.45), bI = Vector3(2.75, 0, 0.2 + sin(t * 9.0) * 0.15), bD = Vector3(2.75, 0, -0.2 - sin(t * 9.0) * 0.15), aI = Vector3(0.35, 0, 0), aD = Vector3(0.35, 0, 0)}, true)
+			return p
+		"senala":
+			return Mocion.de("senala").pose(minf(t, 3.7))
 		"estatua":
 			return mezcla(quieto(t), {torso = Vector3(0.12, 0, 0), cabeza = Vector3(0.12, 0, 0), bI = Vector3(-0.35, 0, -0.75), bD = Vector3(-0.35, 0, 0.75),
 				aI = Vector3(0.2, 0, 1.75), aD = Vector3(0.2, 0, -1.75), mI = Vector3(0, 0, -0.22), mD = Vector3(0, 0, 0.22)}, e)
-	var p := correr(t * 10.0)
+	var p := correr(t * TAU / CICLO)
+	p.kI = Vector3.ZERO
+	p.kD = Vector3.ZERO
 	p.bI = Vector3(2.85, 0, -0.35 + sin(t * 9) * 0.12)
 	p.bD = Vector3(2.85, 0, 0.35 + sin(t * 9) * 0.12)
 	p.aI = Vector3(0.1, 0, 0)
 	p.aD = Vector3(0.1, 0, 0)
-	p.torso = Vector3(0.1, 0, 0)
-	p.cabeza = Vector3(0.15, 0, 0)
 	return mezcla(quieto(t), p, e)
 
 
 static func corre_festejo(cual: String) -> float:
-	return {avion = 3.4, rodillas = 3.0, brazos = 2.4}.get(cual, 0.0)
+	return {avion = CORRE, rodillas = CORRE, brazos = CORRE}.get(cual, 0.0)
 
 
 ## Arquero: lleva las manos a `mano` cuando u = 1. `cae` 0..1 después de la estirada. Devuelve dónde quedan las manos.

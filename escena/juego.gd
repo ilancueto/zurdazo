@@ -7,7 +7,9 @@ signal aviso(texto: String, tono: String)
 signal terminada(resultado: Dictionary)
 signal pista(texto: String)
 
-enum {NADA, ESPERA, ACCION, ACOMODA, FESTEJO, REPETICION}
+enum {NADA, ESPERA, ACCION, ACOMODA, FESTEJO, REPETICION, ENTRADA}
+const LENTO := 0.13 ## a qué velocidad sigue la jugada mientras se dibuja
+const ENTRA := 1.7 ## segundos de la entrada
 
 var cancha := Cancha.new()
 var camara := Camera3D.new()
@@ -51,6 +53,10 @@ var rival := {}
 var _marcas: Array[MeshInstance3D] = []
 var _polvo := CPUParticles3D.new()
 var _golpe := 0.0 ## sacudida de cámara
+var con_entrada := DisplayServer.get_name() != "headless"
+var _desde_pelota := Vector3.ZERO
+var _desde_ojo := Vector3.ZERO
+var _tl := 0.0 ## tiempo de la jugada: corre normal en la acción y lento mientras se dibuja
 
 
 func _init() -> void:
@@ -248,13 +254,148 @@ func preparar(s: Dictionary) -> void:
 	_ubicar_dueno()
 	for g in gente + rivales:
 		g.fig.visible = true
+	_echar_a_correr()
 	_a_camara(_camara_juego(), _fov())
-	_esperar()
-	_dibujar_quietos()
+	if con_entrada:
+		_entrar()
+	else:
+		_esperar()
+		_dibujar_quietos()
+
+
+# --- La jugada antes de dibujar ---
+
+func _parado() -> bool:
+	return sit.get("tipo", "") in ["libre", "penal"]
+
+
+## A cada uno le toca una corrida: se lo ve llegar hacia el lugar donde la pelota lo va a encontrar.
+func _echar_a_correr() -> void:
+	for i in gente.size():
+		var g: Dictionary = gente[i]
+		var al_arco: Vector3 = (Vector3(g.pos.x * 0.35, 0, 0) - g.pos).normalized()
+		g.pica = Vector3.ZERO if i == dueno or _parado() else al_arco * 2.3
+		g.fase = i * 2.1
+	for i in rivales.size():
+		var r: Dictionary = rivales[i]
+		r.fase = i * 1.7
+		r.pica = Vector3.ZERO if r.get("barrera", false) or _parado() else Vector3(0.35 if i % 2 else -0.35, 0, 0.5)
+
+
+## Dónde se ve a alguien que todavía no llegó. `falta` 1 = recién sale, 0 = ya está en su lugar.
+static func _viene(g: Dictionary, falta: float) -> Vector3:
+	return g.pos - g.get("pica", Vector3.ZERO) * falta
+
+
+## La jugada llega en vivo: todos corriendo, la pelota rodando y la cámara que baja a su lugar.
+func _entrar() -> void:
+	reloj = 0.0
+	estado = ENTRADA
+	_estela.visible = false
+	pista.emit("")
+	var a := _atras()
+	var der := Vector3(a.z, 0, -a.x)
+	var lado := 1.0 if pelota.position.x <= 0.0 else -1.0
+	_desde_pelota = pelota.position if _parado() else pelota.position + a * 4.6 + der * 0.5
+	# De perfil y a la altura del jugador; en la pelota parada, de frente.
+	_desde_ojo = a * 0.9 + der * lado * 4.6 + Vector3(0, 0.35, 0) if not _parado() else a * -4.2 + der * lado * 2.4 + Vector3(0, 0.1, 0)
+
+
+func _ver_entrada(t: float) -> void:
+	var u := clampf(t / ENTRA, 0.0, 1.0)
+	var e := 1.0 - pow(1.0 - u, 2.2)
+	var falta := 1.0 - e
+	for i in gente.size():
+		var g: Dictionary = gente[i]
+		if i == dueno:
+			_ver_llegada(t - ENTRA)
+			continue
+		var dir: Vector3 = g.pica.normalized() if g.pica != Vector3.ZERO else -_atras()
+		g.fig.position = _viene(g, 1.0) - dir * falta * (0.0 if _parado() else 4.6)
+		if _parado():
+			g.fig.mirar(pelota.position)
+			g.fig.poner(Figura.quieto(_t + i * 1.7))
+		else:
+			g.fig.mirar(g.fig.position + dir)
+			g.fig.poner(Figura.correr(_tl * TAU / Figura.CICLO + g.fase))
+			g.fig.ojear(pelota.position)
+	for i in rivales.size():
+		var r: Dictionary = rivales[i]
+		_ver_rival_suelto(r, i, 1.0, Vector3(0, 0, 0 if r.get("barrera", false) or _parado() else falta * 2.6))
+	arquero.position = base_arquero + Vector3(0, 0, -falta * 0.3)
+	arquero.rotation.y = PI
+	arquero.poner(Figura.mezcla(Figura.quieto(_t), Figura.alerta(_t), smoothstep(0.5, 1.0, u)))
+	arquero.ojear(pelota.position)
+	var p: Vector3 = _desde_pelota.lerp(sit.pelota, e)
+	var rueda := p - pelota.position
+	_pone_pelota(p)
+	_rodar(rueda)
+	# Sigue al jugador y termina exactamente en la cámara de dibujar, sin torcer el horizonte.
+	var c := smoothstep(0.15, 0.95, u)
+	var gira := smoothstep(0.5, 1.0, u) # la mira se queda con el jugador hasta el final del recorrido
+	var foco: Vector3 = gente[dueno].fig.position.lerp(p, 0.35) * Vector3(1, 0, 1) + Vector3(0, 0.95, 0)
+	var ojo := (foco + _desde_ojo).lerp(_cam_a.origin, c) + Vector3(_desde_ojo.x, 0, _desde_ojo.z).normalized() * sin(PI * c) * (3.2 if _parado() else 1.0)
+	camara.transform = Transform3D(Basis(), ojo).looking_at(foco.lerp(_cam_a.origin - _cam_a.basis.z * 9.0, gira))
+	camara.fov = lerpf(_fov_a * 0.92, _fov_a, c)
+
+
+func _rodar(paso: Vector3) -> void:
+	if paso.length() > 0.0001:
+		var eje := Vector3.UP.cross(paso).normalized()
+		_pelota_malla.quaternion = Quaternion(eje, paso.length() / Vuelo.RADIO) * _pelota_malla.quaternion
+
+
+## El que va a pegarle, en el último tramo de su carrera. `antes` va de -ENTRA a 0; mientras se dibuja casi no avanza.
+func _ver_llegada(antes: float) -> void:
+	var yo: Figura = gente[dueno].fig
+	var m := _golpe_de("remate", 0.7)
+	var t := -_arranque("remate") + antes
+	var perfil := atan2(_atras().x, _atras().z)
+	yo.rotation.y = perfil
+	yo.position = Vector3(sit_pelota().x, 0, sit_pelota().z) + m.lugar(t).rotated(Vector3.UP, perfil)
+	if _parado():
+		yo.poner(Figura.quieto(_t))
+	else:
+		# Antes de que empiece la captura, viene corriendo derecho.
+		var ini := -m.cero / m.fps
+		if t < ini:
+			yo.position -= Vector3(0, 0, -1).rotated(Vector3.UP, perfil) * (ini - t) * Figura.CORRE
+		yo.poner(Figura.mezcla(m.pose(t), Figura.correr(t * TAU / Figura.CICLO), smoothstep(ini + 0.25, ini, t)))
+	yo.gesto("foco")
+	gente[dueno].pos = yo.position
+
+
+## La pelota de la próxima acción (en la entrada todavía viene rodando).
+func sit_pelota() -> Vector3:
+	return sit.pelota if estado == ENTRADA else pelota.position
+
+
+func _golpe_de(que: String, fuerza: float) -> Mocion:
+	return Figura.golpe(que, fuerza, _parado())
+
+
+func _arranque(que: String) -> float:
+	if que == "conducir":
+		return 0.16
+	return 1.15 if _parado() else (0.5 if que == "remate" else 0.42)
+
+
+func _ver_rival_suelto(r: Dictionary, i: int, falta: float, corre := Vector3.ZERO) -> void:
+	var f: Figura = r.fig
+	f.position = _viene(r, falta) - corre
+	f.mirar(pelota.position)
+	if r.get("barrera", false):
+		f.poner(Figura.barrera(_t + i))
+	elif _parado():
+		f.poner(Figura.quieto(_t + i))
+	else:
+		f.poner(Figura.mezcla(Figura.mezcla(Figura.costado(_tl + r.fase), Figura.trotar(_tl * 7.0 + r.fase), clampf(corre.length(), 0.0, 1.0)), Figura.alerta(_t + i), 0.45))
+	f.ojear(pelota.position)
 
 
 func _esperar() -> void:
 	estado = ESPERA
+	reloj = 0.0
 	_estela.visible = false
 	_dibujando = false
 	_puntos.clear()
@@ -275,9 +416,8 @@ func _atras() -> Vector3:
 
 
 func _ubicar_dueno() -> void:
-	var a := _atras()
-	var der := Vector3(a.z, 0, -a.x)
-	gente[dueno].pos = Vector3(pelota.position.x, 0, pelota.position.z) + a * 1.45 + der * 0.85
+	var m := _golpe_de("remate", 0.7)
+	gente[dueno].pos = Vector3(pelota.position.x, 0, pelota.position.z) + m.lugar(-_arranque("remate")).rotated(Vector3.UP, atan2(_atras().x, _atras().z))
 
 
 # --- Cámara ---
@@ -329,6 +469,8 @@ func _unhandled_input(e: InputEvent) -> void:
 		return
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		if e.pressed:
+			if estado == ENTRADA and reloj > 0.2:
+				_fin_entrada()
 			if estado == ESPERA:
 				if e.position.distance_to(camara.unproject_position(pelota.position)) < 120.0:
 					_dibujando = true
@@ -344,6 +486,13 @@ func _unhandled_input(e: InputEvent) -> void:
 		if e.position.distance_to(_puntos[-1]) > 3.0:
 			_puntos.append(e.position)
 			_previa()
+
+
+func _fin_entrada() -> void:
+	_pone_pelota(sit.pelota)
+	_a_camara(_cam_a, _fov_a)
+	_esperar()
+	_dibujar_quietos()
 
 
 func _alto() -> float:
@@ -365,6 +514,9 @@ func clasificar(fin: Vector2) -> Dictionary:
 			var a := camara.unproject_position(gente[i].pos)
 			var b := camara.unproject_position(gente[i].pos + Vector3(0, 1.8, 0))
 			var dist := Geometry2D.get_closest_point_to_segment(fin, a, b).distance_to(fin)
+			# También vale soltarla sobre el que viene corriendo.
+			var c := camara.unproject_position(gente[i].fig.position + Vector3(0, 0.9, 0))
+			dist = minf(dist, Geometry2D.get_closest_point_to_segment(fin, a, c).distance_to(fin) + 8.0)
 			if dist < menor:
 				menor = dist
 				mejor = i
@@ -443,15 +595,15 @@ func jugar(que: Dictionary, trazo: Dictionary) -> void:
 	acc.curva = trazo.curva
 	acc.desde = pelota.position
 	acc.pateador = gente[dueno].pos
-	acc.arranque = {remate = Jugada.IMPULSO, pase = 0.36, conducir = 0.16}[que.que]
+	acc.arranque = _arranque(que.que)
 	acc.fuerza = trazo.potencia if que.que == "remate" else trazo.potencia * 0.35
 	var sale: Vector3 = acc.camino[mini(4, acc.camino.size() - 1)] - acc.camino[0]
 	acc.rumbo = Vector3(sale.x, 0, sale.z).normalized() if Vector2(sale.x, sale.z).length() > 0.001 else -_atras()
-	var der := Vector3(-acc.rumbo.z, 0, acc.rumbo.x)
-	# Dónde pisa para que la zurda llegue cómoda a la pelota.
-	acc.pisa = Vector3(acc.desde.x, 0, acc.desde.z) - acc.rumbo * 0.42 + der * 0.27
+	acc.falta = maxf(0.0, 1.0 - reloj * LENTO * 0.6) if estado == ESPERA else 0.0
+	acc.giro = gente[dueno].fig.rotation.y
 	if acc.que == "remate" and acc.red >= 0.0:
 		acc.golpe_red = acc.camino[mini(int(acc.red / Vuelo.PASO) + 4, acc.camino.size() - 1)]
+	acc.tl = _tl
 	reloj = 0.0
 	estado = ACCION
 	_avisos = _armar_avisos()
@@ -501,6 +653,7 @@ func _armar_avisos() -> Array:
 
 func _process(dt: float) -> void:
 	_t += dt
+	_tl += dt * (LENTO if estado == ESPERA else (0.42 if estado == REPETICION else 1.0))
 	cancha.aliento = Sonido.aliento
 	dt = minf(dt, 0.1)
 	if pausa or estado == NADA:
@@ -510,7 +663,13 @@ func _process(dt: float) -> void:
 		return
 	_marcar()
 	match estado:
+		ENTRADA:
+			reloj += dt
+			_ver_entrada(reloj)
+			if reloj >= ENTRA:
+				_fin_entrada()
 		ESPERA:
+			reloj += dt
 			_dibujar_quietos()
 		ACCION:
 			reloj += dt
@@ -593,6 +752,7 @@ func _cerrar_accion() -> void:
 	Jugada.reacomodar(pelota.position, amigos, rivales, dueno, sit.dificultad, azar)
 	for i in gente.size():
 		gente[i].pos = amigos[i]
+	_echar_a_correr()
 	_ubicar_dueno()
 	base_arquero = Arquero.lugar(pelota.position, sit.sale)
 	_cam_a = camara.transform
@@ -609,14 +769,22 @@ func _acomodar(u: float) -> void:
 	for i in todos.size():
 		var g: Dictionary = todos[i]
 		var a: Vector3 = _mover_a[i]
-		g.fig.position = a.lerp(g.pos, e)
-		var lejos := a.distance_to(g.pos)
-		if lejos > 0.3 and u < 0.92:
-			g.fig.mirar(g.pos)
-			g.fig.poner(Figura.mezcla(Figura.quieto(_t), Figura.correr(_t * 12.0 + i), minf(1.0, lejos)))
+		var meta := _viene(g, 1.0)
+		g.fig.position = a.lerp(meta, e)
+		if i == dueno:
+			# Deja correr la pelota y se acomoda para pegarle.
+			g.fig.rotation.y = lerp_angle(g.fig.rotation.y, atan2(_atras().x, _atras().z), 0.18)
+			g.fig.poner(Figura.mezcla(Figura.trotar(_tl * 7.8), _golpe_de("remate", 0.7).pose(-_arranque("remate")), smoothstep(0.55, 1.0, u)))
+			g.fig.ojear(pelota.position)
+			continue
+		var lejos := a.distance_to(meta)
+		if i < gente.size():
+			var dir: Vector3 = g.pica.normalized() if g.pica != Vector3.ZERO else -_atras()
+			g.fig.mirar(g.fig.position + (dir if lejos < 0.4 else (meta - a).normalized().lerp(dir, e)))
+			g.fig.poner(Figura.correr(_tl * TAU / Figura.CICLO + g.fase))
+			g.fig.ojear(pelota.position)
 		else:
-			g.fig.mirar(Vector3.ZERO if i < gente.size() else pelota.position)
-			g.fig.poner(Figura.quieto(_t + i))
+			_ver_rival_suelto(g, i - gente.size(), 1.0, (meta - g.fig.position))
 	arquero.position = arquero.position.lerp(base_arquero, e)
 	arquero.poner(Figura.alerta(_t))
 	camara.transform = _cam_a.interpolate_with(_cam_b, e)
@@ -637,19 +805,24 @@ func _acomodar(u: float) -> void:
 
 
 func _dibujar_quietos() -> void:
+	var falta := maxf(0.0, 1.0 - reloj * LENTO * 0.6)
 	for i in gente.size():
 		var g: Dictionary = gente[i]
-		g.fig.position = g.pos
-		g.fig.mirar(Vector3(0, 0, -1) if i == dueno else pelota.position.lerp(Vector3.ZERO, 0.5))
-		g.fig.poner(Figura.quieto(_t + i * 1.7))
-		g.fig.ojear(pelota.position if i != dueno else pelota.position.lerp(Vector3(0, 1, 0), 0.5 + 0.5 * sin(_t * 0.9)))
+		if i == dueno:
+			_ver_llegada(-0.1 * exp(-reloj * 0.8) if not _parado() else 0.0)
+			g.fig.ojear(pelota.position if fmod(_t, 2.6) < 1.5 or not _parado() else Vector3(0, 1.2, 0))
+			continue
+		g.fig.position = _viene(g, falta)
+		if _parado():
+			g.fig.mirar(pelota.position.lerp(Vector3.ZERO, 0.5))
+			g.fig.poner(Figura.quieto(_t + i * 1.7))
+		else:
+			g.fig.mirar(g.pos + g.pica)
+			g.fig.poner(Figura.correr(_tl * TAU / Figura.CICLO + g.fase))
+		g.fig.ojear(pelota.position)
 	for i in rivales.size():
-		var r: Dictionary = rivales[i]
-		r.fig.position = r.pos
-		r.fig.mirar(pelota.position)
-		r.fig.poner(Figura.barrera(_t + i) if r.get("barrera", false) else Figura.mezcla(Figura.quieto(_t + i), Figura.alerta(_t + i), 0.5))
-		r.fig.ojear(pelota.position)
-	arquero.position = base_arquero + Vector3(sin(_t * 1.7) * 0.08, 0, 0)
+		_ver_rival_suelto(rivales[i], i, falta)
+	arquero.position = base_arquero + Vector3(sin(_tl * 5.0) * 0.08, 0, 0)
 	arquero.rotation.y = PI
 	arquero.poner(Figura.alerta(_t))
 	arquero.ojear(pelota.position)
@@ -701,16 +874,25 @@ func _ver(t: float) -> void:
 		if i == dueno:
 			continue
 		var g: Dictionary = gente[i]
-		g.fig.position = g.pos
-		g.fig.mirar(bola)
-		var pose := Figura.quieto(_t + i)
-		if acc.que == "pase" and acc.a == i and acc.corta < 0:
-			# Sale a buscarla y la para con la zurda.
-			pose = Figura.mezcla(pose, Figura.alerta(_t), 0.35 * smoothstep(llega - 0.6, llega - 0.2, tb))
+		# Completa su corrida: quien recibe llega justo con la pelota, los demás siguen a su ritmo.
+		var recibe: bool = acc.que == "pase" and acc.a == i and acc.corta < 0
+		var pica: Vector3 = g.get("pica", Vector3.ZERO)
+		var tarda: float = maxf(0.25, acc.arranque + llega if recibe else pica.length() * acc.falta / Figura.CORRE)
+		var va := clampf(t / tarda, 0.0, 1.0)
+		var ritmo: float = pica.length() * acc.falta / tarda / Figura.CORRE
+		g.fig.position = _viene(g, acc.falta * (1.0 - va))
+		var pose: Dictionary
+		if pica == Vector3.ZERO:
+			g.fig.mirar(bola)
+			pose = Figura.quieto(_t + i)
+		else:
+			var paro := smoothstep(tarda - 0.05, tarda + 0.35, t) if not recibe else smoothstep(tarda - 0.12, tarda + 0.2, t)
+			g.fig.mirar(g.fig.position + pica.lerp((bola - g.fig.position) * Vector3(1, 0, 1), paro * 0.9).normalized())
+			pose = Figura.mezcla(Figura.correr((acc.tl + t * clampf(ritmo, 0.45, 1.25)) * TAU / Figura.CICLO + g.fase), Figura.quieto(_t + i), paro)
 		if acc.resultado == "gol" and tb > llega:
-			pose = Figura.festejo("brazos", tb - llega + i * 0.13)
+			pose = Figura.festejo("brazos", tb - llega + i * 0.13) if tb - llega < 2.0 else Figura.festejo("saltitos", _t + i * 0.2)
 			g.fig.gesto("grito")
-			g.fig.position += -acc.rumbo * 0.0 + (gente[dueno].fig.position - g.pos).limit_length(minf(6.0, maxf(0.0, tb - llega - 0.3) * 3.2))
+			g.fig.position += (gente[dueno].fig.position - g.pos).limit_length(minf(maxf(0.0, g.pos.distance_to(gente[dueno].fig.position) - 1.3), maxf(0.0, tb - llega - 0.3) * Figura.CORRE))
 			g.fig.mirar(gente[dueno].fig.position)
 		g.fig.poner(pose)
 		if acc.que == "pase" and acc.a == i and acc.corta < 0 and tb > llega - 0.22:
@@ -720,7 +902,7 @@ func _ver(t: float) -> void:
 	for i in rivales.size():
 		var r: Dictionary = rivales[i]
 		var f: Figura = r.fig
-		f.position = r.pos
+		f.position = _viene(r, acc.falta * (1.0 - smoothstep(0.0, 0.35, t)))
 		f.mirar(bola if not r.get("barrera", false) else acc.desde)
 		if r.get("barrera", false):
 			var s := Jugada.salto(tb)
@@ -736,8 +918,14 @@ func _ver(t: float) -> void:
 			f.alcanzar("tI", bola - hacia.normalized() * 0.14, smoothstep(0.75, 1.0, u))
 		elif acc.get("bloqueo", -1) == i:
 			f.poner(Figura.estirar_pierna(smoothstep(acc.t_bloqueo - 0.22, acc.t_bloqueo, tb) * (1.0 - smoothstep(acc.t_bloqueo + 0.3, acc.t_bloqueo + 0.7, tb))))
+		elif _parado():
+			f.poner(Figura.quieto(_t + i))
 		else:
-			f.poner(Figura.mezcla(Figura.quieto(_t + i), Figura.alerta(_t + i), 0.5))
+			# Los demás salen a presionar hacia donde va la pelota.
+			var meta: Vector3 = ((bola - r.pos) * Vector3(1, 0, 1)).limit_length(1.6)
+			var sigue := smoothstep(0.35, 1.5, t)
+			f.position += meta * sigue
+			f.poner(Figura.mezcla(Figura.trotar((acc.tl + t) * 7.4 + r.fase), Figura.alerta(_t + i), 0.35 + 0.45 * smoothstep(1.1, 1.7, t)))
 		if acc.resultado == "gol" and tb > llega + 0.15:
 			f.poner(Figura.bajon(tb - llega - 0.15 - (i % 3) * 0.12))
 			f.gesto("pena")
@@ -778,7 +966,7 @@ func _ver_dueno(t: float, tb: float, bola: Vector3) -> void:
 		yo.rotation.y = lerp_angle(yo.rotation.y, atan2(-rumbo.x, -rumbo.z), 0.35)
 		var paso: float = acc.toques * TAU / acc.t_final
 		var frena := smoothstep(acc.t_final - 0.2, acc.t_final + 0.05, tb)
-		yo.poner(Figura.mezcla(Figura.correr(maxf(0.0, tb) * paso + 1.4 - (1.0 - u) * 2.0), Figura.quieto(_t), frena))
+		yo.poner(Figura.mezcla(Figura.correr(maxf(0.0, tb) * paso + 1.4 - (1.0 - u) * 2.0), Figura.trotar(_tl * 7.8), frena))
 		if tb < acc.t_final:
 			var cerca := 1.0 - smoothstep(0.02, 0.09, absf(fposmod(tb / acc.t_final * acc.toques + 0.5, 1.0) - 0.5) * acc.t_final / acc.toques)
 			yo.alcanzar("tI", bola - rumbo * 0.17 + Vector3(0, 0.02, 0), cerca)
@@ -786,16 +974,18 @@ func _ver_dueno(t: float, tb: float, bola: Vector3) -> void:
 		if acc.corta >= 0 and tb > acc.t_final:
 			yo.gesto("bronca")
 		return
-	var u := clampf(t / maxf(0.01, acc.arranque), 0.0, 1.0)
-	var sigue: float = 0.55 * acc.fuerza * smoothstep(0.0, 0.5, tb)
-	yo.position = acc.pateador.lerp(acc.pisa, u * u * (2.0 - u)) + rumbo * sigue
+	# Carrera, pisada, golpe y envión: todo sale de la misma captura, con el contacto en la pelota.
+	var m := _golpe_de(acc.que, acc.fuerza)
 	var perfil := atan2(-rumbo.x, -rumbo.z)
-	yo.rotation.y = perfil + lerpf(0.55, 0.12, u)
-	var golpe := Figura.patear(tb, acc.fuerza)
-	var carrera := Figura.correr(1.1 + u * (5.6 if acc.que == "remate" else 3.6))
-	var pose := Figura.mezcla(carrera, golpe, smoothstep(0.5, 0.82, u))
-	if t < 0.08:
-		pose = Figura.mezcla(Figura.quieto(_t), pose, t / 0.08)
+	var gira := smoothstep(0.0, 0.8, t / maxf(0.01, acc.arranque))
+	var p := Vector3(acc.desde.x, 0, acc.desde.z) + m.lugar(tb).rotated(Vector3.UP, perfil)
+	yo.position = acc.pateador.lerp(p, gira)
+	yo.rotation.y = lerp_angle(acc.giro, perfil, gira)
+	var pose := m.pose(tb)
+	if _parado():
+		pose = Figura.mezcla(Figura.quieto(_t), pose, smoothstep(0.0, 0.3, t))
+	var fin := (m.raiz.size() - m.cero) / m.fps
+	pose = Figura.mezcla(pose, Figura.quieto(_t), smoothstep(fin - 0.35, fin, tb))
 	if acc.que == "remate" and acc.resultado != "gol" and tb > acc.t_final + 0.1:
 		pose = Figura.mezcla(pose, Figura.bajon(tb - acc.t_final - 0.1), smoothstep(0.1, 0.4, tb - acc.t_final))
 		yo.gesto("pena" if acc.resultado != "palo" else "bronca")
@@ -804,7 +994,7 @@ func _ver_dueno(t: float, tb: float, bola: Vector3) -> void:
 	yo.poner(pose)
 	# El empeine acompaña a la pelota mientras la toca.
 	var pie: Vector3 = acc.desde - rumbo * 0.17 + rumbo * clampf(tb * 9.0, 0.0, 0.3) + Vector3(0, 0.03 + clampf(tb, 0.0, 0.05) * 2.0, 0)
-	yo.alcanzar("tI", pie, smoothstep(-0.085, -0.01, tb) * (1.0 - smoothstep(0.02, 0.1, tb)))
+	yo.alcanzar("tI", pie, smoothstep(-0.05, -0.005, tb) * (1.0 - smoothstep(0.015, 0.07, tb)))
 	if tb < acc.t_final:
 		yo.ojear(bola, 1.0 if tb < 0.0 else smoothstep(0.1, 0.35, tb))
 
@@ -866,11 +1056,13 @@ func _dir(p: Vector3) -> Vector3:
 func _festejar(t: float) -> void:
 	var cual: String = Tienda.COSAS[Partida.d.usa.festejos].pose if dueno == 0 else "brazos"
 	var f: Figura = gente[dueno].fig
+	if not acc.has("quedo"):
+		acc.quedo = f.position
 	var a := _dir(acc.desde)
 	var lado := Vector3(a.z, 0, -a.x)
 	var corre := Figura.corre_festejo(cual)
 	var rec := minf(t, 0.55 + 0.25) * corre + maxf(0.0, t - 0.8) * corre * (0.15 if cual == "rodillas" else 0.7)
-	f.position = acc.pateador - a * rec
+	f.position = acc.quedo - a * rec
 	f.rotation.y = atan2(a.x, a.z)
 	f.poner(Figura.festejo(cual, t))
 	f.gesto("grito" if cual != "estatua" else "foco")

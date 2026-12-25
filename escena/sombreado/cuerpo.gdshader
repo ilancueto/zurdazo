@@ -1,7 +1,7 @@
 shader_type spatial;
-render_mode diffuse_lambert_wrap, specular_schlick_ggx;
+render_mode diffuse_lambert_wrap, specular_schlick_ggx, cull_disabled;
 // Piel, camiseta, short, medias y botines de una misma malla.
-// UV.xy + UV2.x: punto en reposo. UV2.y: qué parte es. COLOR.r: sombra de contacto.
+// UV2.y: qué parte es. UV.xy + UV2.x: coordenadas de la tela o de la piel (ver personas.py). COLOR.r: sombra de contacto.
 uniform vec3 piel : source_color;
 uniform vec3 c1 : source_color;
 uniform vec3 c2 : source_color;
@@ -27,7 +27,7 @@ float digito(int d, vec2 q) {
 }
 float cifra(vec2 q) { // q: 0..1 en el alto, centrado en x
 	if (numero > 9) {
-		return max(digito(numero / 10, vec2(q.x / 0.62 + 1.0, q.y)), digito(numero % 10, vec2(q.x / 0.62, q.y)));
+		return max(digito(numero / 10, vec2((q.x + 0.25) / 0.62 + 0.5, q.y)), digito(numero % 10, vec2((q.x - 0.25) / 0.62 + 0.5, q.y)));
 	}
 	return digito(numero, vec2(q.x / 0.66 + 0.5, q.y));
 }
@@ -35,7 +35,7 @@ float cifra(vec2 q) { // q: 0..1 en el alto, centrado en x
 vec3 tela(vec2 q, float z, bool manga) {
 	float k = 0.0, t = 0.0;
 	if (dibujo == 1) k = banda(abs(fract(q.x / 0.112) - 0.5) * 0.112, 0.028);          // bastones
-	else if (dibujo == 2) k = manga ? 0.0 : banda((q.x * (z < 0.0 ? 1.0 : -1.0)) * 0.74 + (q.y - 1.18) * 0.67, 0.047); // banda cruzada
+	else if (dibujo == 2) k = manga ? 0.0 : banda((q.x * (z > 0.0 ? 1.0 : -1.0)) * 0.74 + (q.y - 1.18) * 0.67, 0.047); // banda cruzada
 	else if (dibujo == 3) k = filo(-q.x);                                                  // mitades
 	else if (dibujo == 4) k = manga ? banda(abs(fract(q.x / 0.13) - 0.5) * 0.13, 0.0325) : banda(abs(fract((q.y - 0.02) / 0.13) - 0.5) * 0.13, 0.0325); // aros
 	else if (dibujo == 5) k = manga ? 0.0 : banda(q.y - 1.225, 0.068);                   // franja al medio
@@ -55,55 +55,68 @@ void vertex() { parte = UV2.y; }
 void fragment() {
 	vec3 p = vec3(UV, UV2.x);
 	float ao = COLOR.r;
-	vec3 c = piel;
+	vec3 c = piel * vec3(1.0, 0.92, 0.86);
 	ROUGHNESS = 0.62;
 	SPECULAR = 0.35;
+	float trama = 0.0;
 	if (parte > 4.5) {
 		c = mix(guantes, c1, banda(fract(p.y * 26.0) - 0.5, 0.16) * 0.55);
 		ROUGHNESS = 0.8;
 	} else if (parte > 3.5) {
 		// Botín: suela, capellada, lengüeta y cordones.
+		p.z = -p.z;
 		float suela = filo(p.y + 0.058);
 		c = mix(bot1, bot2, suela);
 		c = mix(c, bot2, banda(p.z + 0.035 + p.y * 0.9, 0.0085) * step(0.018, abs(p.x)) * (1.0 - suela));
 		c = mix(c, bot2, banda(p.z + 0.012 + p.y * 0.9, 0.0085) * step(0.018, abs(p.x)) * (1.0 - suela));
 		float cordon = banda(abs(p.x), 0.015) * step(p.z, -0.035) * step(-0.105, p.z) * step(-0.045, p.y);
 		c = mix(c, bot2, cordon * step(0.5, fract(p.z * 62.0)));
-		ROUGHNESS = 0.34;
+		ROUGHNESS = 0.32;
 		SPECULAR = 0.5;
 	} else if (parte > 2.5) {
 		c = medias;
-		c = mix(c, c == c2 ? c1 : c2, banda(p.y - 0.338, 0.006) + banda(p.y - 0.318, 0.004));
-		c *= 0.94 + 0.06 * step(0.5, fract(p.x * 160.0));
+		vec3 otro = medias == c2 ? c1 : c2;
+		c = mix(c, otro, banda(p.y - 0.062, 0.012) + banda(p.y - 0.1, 0.008));
+		c *= 0.93 + 0.07 * step(0.5, fract(p.x * 13.0));
 		ROUGHNESS = 0.95;
 	} else if (parte > 1.75) {
 		c = pantalon;
-		c = mix(c, c1 == pantalon ? c2 : c1, banda(p.y + 0.298, 0.006));
+		vec3 otro = c1 == pantalon ? c2 : c1;
+		c = mix(c, otro, banda(p.y - 0.965, 0.012));
+		c = mix(c, otro, banda(abs(p.x) - 1.57, 0.09) * step(0.0, p.y)
+			* step(fwidth(p.x), 40.0 * length(fwidth(VERTEX)))); // en la costura el ángulo salta de +PI a -PI
+		trama = 1.0;
 		ROUGHNESS = 0.8;
 	} else if (parte > 0.75) {
-		// La manga empieza en una costura limpia y ahí el dibujo sigue el largo del brazo.
-		vec2 h = vec2(abs(p.x) - 0.185, p.y - 1.44);
-		vec2 m = vec2(0.7961 * h.x + 0.6052 * h.y, -0.6052 * h.x + 0.7961 * h.y); // colgada hacia -y
-		float costura = 0.166 - max(0.0, 1.44 - p.y) * 0.02 - abs(p.x);
-		bool manga = parte > 1.25 || (costura < 0.0 && m.x > -0.12);
-		c = tela(manga ? vec2(0.2 - m.y, m.y) : p.xy, p.z, manga);
-		if (manga) c = mix(c, c3, banda(m.y + (larga ? 0.522 : 0.246), 0.012));
-		else c = mix(c, c3, filo(1.498 + 0.34 * p.z - p.y) * filo(abs(p.x) - 0.09));
-		c *= 1.0 - 0.16 * banda(costura, 0.0016) * step(-0.12, m.x) * step(parte, 1.25);
-		if (!manga && numero > 0) {
-			float n = 0.0;
-			if (p.z > 0.03) n = cifra(vec2(p.x, 1.395 - p.y) / 0.25);
-			else if (p.z < -0.03) n = cifra(vec2(-p.x - 0.066, 1.345 - p.y) / 0.068);
-			c = mix(c, tinta, smoothstep(0.35, 0.65, n));
+		bool manga = parte > 1.25;
+		float alto = 0.875 + p.y * 0.625;
+		c = tela(manga ? vec2(p.x * 0.075, -p.y * (larga ? 0.5 : 0.2)) : vec2(p.x, alto), p.z, manga);
+		if (manga) c = mix(c, c3, step(0.93 + (larga ? 0.035 : 0.0), p.y));
+		else {
+			c = mix(c, c3, filo(1.5365 - 0.62 * (p.z - 0.0144) - (0.9253 + p.y * 0.6342)));
+			c *= 1.0 - 0.2 * banda(p.y - 0.018, 0.0015);
+			// Escudo en el corazón.
+			vec2 e = (vec2(p.x + 0.082, alto - 1.352)) / 0.027;
+			if (p.z > 0.0 && abs(e.x) < 1.3 && abs(e.y) < 1.4) {
+				float d = max(abs(e.x) - 0.82, max(e.y - 0.9, -e.y - 1.05 + e.x * e.x * 0.75));
+				c = mix(c, tinta, filo(d)); c = mix(c, mix(c1, c2, step(0.0, e.x)), filo(d + 0.2));
+			}
+			if (numero > 0) {
+				float n = 0.0;
+				if (p.z < -0.02) n = cifra(vec2(p.x, 1.40 - alto) / 0.235);
+				else if (p.z > 0.03) n = cifra(vec2(-p.x + 0.075, 1.385 - alto) / 0.07);
+				c = mix(c, tinta, smoothstep(0.35, 0.65, n));
+			}
 		}
-		// Tejido.
-		c *= 0.97 + 0.03 * sin(p.x * 900.0) * sin(p.y * 900.0);
-		ROUGHNESS = 0.78;
+		trama = 1.0;
+		ROUGHNESS = 0.74;
 	} else {
 		// Codos y rodillas apenas más oscuros y rojizos.
-		float junta = smoothstep(0.09, 0.0, abs(p.y - 0.5)) * 0.35;
+		float junta = max(smoothstep(0.07, 0.0, abs(p.y - 0.53)), smoothstep(0.05, 0.0, abs(p.y - 1.25)) * step(p.z, 0.0)) * 0.3;
 		c = mix(c, c * vec3(0.9, 0.72, 0.66), junta);
 	}
+	if (trama > 0.5) c *= 0.965 + 0.035 * sin(SCREEN_UV.x * 0.0 + p.x * 1400.0) * sin(p.y * 1400.0);
 	float borde = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
-	ALBEDO = c * mix(vec3(0.42, 0.36, 0.4), vec3(1.0), ao) + borde * 0.05;
+	if (!FRONT_FACING) c *= 0.45; // el revés de la tela
+	ALBEDO = c * mix(vec3(0.34, 0.29, 0.33), vec3(1.0), smoothstep(0.05, 0.95, ao)) + borde * 0.04;
 }

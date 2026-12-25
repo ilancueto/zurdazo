@@ -6,11 +6,13 @@ var caso := "tiro"
 var n := 0
 var fotos := []
 var listo := false
+var hecho := false
+var espera := 0
 
 const CASOS := {
-	tiro = ["practica", "remate", [0.0, 0.75]],
+	tiro = ["practica", "remate", [-0.25, 0.0, 0.2, 0.75]],
 	libre = ["libre", "remate", [-0.25, 0.3, 0.6, 0.9]],
-	pase = ["jugada", "pase", [0.0, 9.0]],
+	pase = ["jugada", "pase", [0.0, 0.5, 9.0]],
 	correr = ["jugada", "conducir", [0.1, 0.35, 0.6, 9.0]],
 	gol = ["practica", "remate", [0.0, 0.8, 2.0]],
 }
@@ -35,9 +37,15 @@ func _ready() -> void:
 
 func _process(_dt: float) -> void:
 	n += 1
-	if n == 5:
+	if j.estado == Juego.ENTRADA:
+		if n in [12, 40, 60, 80]:
+			foto("a%02d" % n)
+		return
+	if not hecho and espera == 0:
 		foto("quieto")
-	if n == 7:
+	espera += 1
+	if espera == 3:
+		hecho = true
 		var que := {que = CASOS[caso][1], destino = Vector3(-2.9, 1.7, 0)}
 		var trazo := {curva = -0.7, potencia = 0.62, valido = true}
 		if que.que == "pase":
@@ -51,7 +59,7 @@ func _process(_dt: float) -> void:
 			while j.acc.resultado != "gol":
 				j.jugar(que, trazo)
 		print(caso, ": ", j.acc.resultado, " ", j.acc.t_final)
-	if n > 7:
+	if hecho:
 		var tb: float = j.reloj - j.acc.arranque
 		if j.estado == Juego.FESTEJO:
 			if not listo and j.reloj > 0.7:
