@@ -4,13 +4,12 @@ extends Node
 signal cambio
 
 const RUTA := "user://zurdazo.json"
-const VERSION := 1
+const VERSION := 2
 const ATRIBUTOS := {
 	potencia = "Potencia", precision = "Precisión", efecto = "Efecto", pase = "Pase", gambeta = "Gambeta",
 }
-const FECHAS := 14
-## Después de qué fecha de liga se juega cada copa.
-const CALENDARIO := {nacional = [2, 5, 9, 13], campeones = [3, 7, 11]}
+const ZONA_DESDE := 21 ## con esta cantidad de clubes la liga se parte en dos zonas y termina en liguilla
+const DE_CLUB := ["nombre", "sigla", "c1", "c2", "dibujo"]
 const PIELES := ["f3cfb0", "dca57d", "b97a50", "8a5433", "5a3520"]
 const PELOS := ["17120f", "4a2c1a", "8c5a2b", "d8b15a", "b5432a", "d9d9d9"]
 
@@ -29,9 +28,8 @@ func _ready() -> void:
 static func nueva() -> Dictionary:
 	return {
 		version = VERSION,
-		equipos = 2,
 		camino = {},
-		clubes = Liga.clubes_nuevos(),
+		clubes = Equipos.todos(),
 		armario = Tienda.DE_ENTRADA.duplicate(),
 		usa = {botines = "b_clasico", pelotas = "p_clasica", festejos = "f_brazos"},
 		mejoras = [],
@@ -47,8 +45,47 @@ func guardar() -> void:
 	if guarda:
 		var f := FileAccess.open(ruta, FileAccess.WRITE)
 		if f:
-			f.store_string(JSON.stringify(d))
+			f.store_string(_texto())
 	cambio.emit()
+
+
+## Lo que se guarda: todo menos los equipos que están igual que en el catálogo.
+func _texto() -> String:
+	var out := d.duplicate()
+	out.erase("clubes")
+	out.cambios = {}
+	for i in d.clubes.size():
+		var a: Dictionary = d.clubes[i]
+		var b := Equipos.original(i)
+		var x := {}
+		if (DE_CLUB + Liga.EXTRAS).any(func(k): return a.get(k) != b.get(k)):
+			for k in DE_CLUB + Liga.EXTRAS:
+				if a.has(k):
+					x[k] = a[k]
+		if a.fuerza != b.fuerza:
+			x.fuerza = a.fuerza
+		if not x.is_empty():
+			out.cambios[str(i)] = x
+	return JSON.stringify(out)
+
+
+static func _con_cambios(cambios: Dictionary) -> Array:
+	var out := Equipos.todos()
+	for k: String in cambios:
+		var i := int(k)
+		if i >= 0 and i < out.size():
+			if cambios[k].has("c1"):
+				pintar(out[i], cambios[k])
+			out[i].fuerza = cambios[k].get("fuerza", out[i].fuerza)
+	return out
+
+
+static func pintar(club: Dictionary, con: Dictionary) -> void:
+	for k in Liga.EXTRAS:
+		club.erase(k)
+	for k in DE_CLUB + Liga.EXTRAS:
+		if con.has(k):
+			club[k] = con[k]
 
 
 func cargar() -> bool:
@@ -57,16 +94,71 @@ func cargar() -> bool:
 	return leer_texto(FileAccess.get_file_as_string(ruta))
 
 
+## Una partida de cuando había 39 clubes: conserva jugador, trofeos, armario y clubes editados; la temporada en curso vuelve a empezar.
+func _desde_v1(v: Dictionary) -> Variant:
+	if not v.get("clubes") is Array or v.clubes.size() != Viejos.CLUBES.size() or not v.get("carrera") is Dictionary:
+		return null
+	var out := nueva()
+	for k in ["camino", "armario", "usa", "mejoras", "ajustes", "record_practica"]:
+		if v.has(k):
+			out[k] = v[k]
+	var lugar := []
+	for i in Viejos.CLUBES.size():
+		var fila: Array = Viejos.CLUBES[i]
+		var id := Equipos.buscar(fila[0])
+		lugar.append(id)
+		var c1: Dictionary = v.clubes[i]
+		if not c1 is Dictionary or not c1.has_all(DE_CLUB):
+			return null
+		var datos := [c1.nombre, c1.sigla, c1.c1, c1.c2, c1.dibujo]
+		if datos != fila.slice(0, 5) and datos != Viejos.INVENTADOS[i]:
+			pintar(out.clubes[id], c1)
+	var vieja: Dictionary = v.carrera
+	if vieja.is_empty():
+		return out
+	if not vieja.has_all(["jugador", "club", "divisiones", "total", "historia", "trofeos", "temporada"]):
+		return null
+	var antes := d
+	d = out
+	var mio: int = lugar[vieja.club]
+	var div := 3
+	for i in 4:
+		if vieja.club in vieja.divisiones[i]:
+			div = i
+	vieja.jugador.pais = "Argentina"
+	d.carrera = _carrera_nueva(vieja.jugador, mio)
+	c.merge({total = vieja.total, historia = vieja.historia, trofeos = vieja.trofeos, temporada = vieja.temporada}, true)
+	if vieja.get("cierre", {}).size():
+		c.temporada += 1
+		c.jugador.edad += 1
+	# El club sigue en la categoría a la que había llegado.
+	var destino: String = ["arg1", "arg2", "arg3", "arg3"][div]
+	var donde := liga(mio).id as String
+	if donde != destino:
+		var cambia: int = c.ligas[destino][-1]
+		c.ligas[destino][-1] = mio
+		c.ligas[donde][c.ligas[donde].find(mio)] = cambia
+		var f: int = d.clubes[mio].fuerza
+		d.clubes[mio].fuerza = d.clubes[cambia].fuerza
+		d.clubes[cambia].fuerza = f
+	_armar_temporada()
+	out = d
+	d = antes
+	return out
+
+
 func leer_texto(texto: String) -> bool:
 	var json := JSON.new()
 	if json.parse(texto) != OK:
 		return false
 	var dato = _enteros(json.data)
+	if dato is Dictionary and dato.get("version") == 1:
+		dato = _desde_v1(dato)
+	elif dato is Dictionary and dato.get("cambios") is Dictionary:
+		dato.clubes = _con_cambios(dato.cambios)
+		dato.erase("cambios")
 	if not _valida(dato):
 		return false
-	if dato.get("equipos", 1) < 2:
-		Liga.actualizar(dato.clubes)
-		dato.equipos = 2
 	var base := nueva()
 	for k in base:
 		if not dato.has(k):
@@ -95,7 +187,7 @@ static func _enteros(v: Variant) -> Variant:
 static func _valida(v: Variant) -> bool:
 	if not v is Dictionary or v.get("version") != VERSION:
 		return false
-	if not v.get("clubes") is Array or v.clubes.size() != Liga.CLUBES.size():
+	if not v.get("clubes") is Array or v.clubes.size() != Equipos.cuantos():
 		return false
 	for c in v.clubes:
 		if not c is Dictionary or not c.has_all(["nombre", "sigla", "c1", "c2", "dibujo", "fuerza"]):
@@ -113,11 +205,11 @@ static func _valida(v: Variant) -> bool:
 		if not e is Array or e.size() != 3 or not e.all(func(x): return x is int):
 			return false
 	var c = v.get("carrera")
-	return c is Dictionary and (c.is_empty() or c.has_all(["jugador", "club", "divisiones", "fixture", "fecha", "partidos", "copas", "stats", "historia"]))
+	return c is Dictionary and (c.is_empty() or c.has_all(["jugador", "club", "ligas", "zonas", "fixture", "fecha", "partidos", "copas", "stats", "historia", "cierre"]))
 
 
 func codigo() -> String:
-	return Marshalls.raw_to_base64(JSON.stringify(d).to_utf8_buffer().compress(FileAccess.COMPRESSION_GZIP))
+	return Marshalls.raw_to_base64(_texto().to_utf8_buffer().compress(FileAccess.COMPRESSION_GZIP))
 
 
 func usar_codigo(texto: String) -> bool:
@@ -222,23 +314,40 @@ func atributos() -> Dictionary:
 	return out
 
 
+## Los clubes donde se puede debutar: la categoría más baja del país, o los más chicos si hay una sola.
+static func de_entrada(pais: String) -> Array:
+	var l: Dictionary = Equipos.ligas_de(pais)[-1]
+	var ids := Equipos.de_liga(l.id)
+	return ids if l.nivel > 0 else ids.slice(-8)
+
+
 func empezar(jugador: Dictionary, club: int) -> void:
-	var divs := []
-	for i in 4:
-		divs.append(range(i * 8, i * 8 + 8))
 	jugador.at = {potencia = 32, precision = 32, efecto = 32, pase = 32, gambeta = 32}
 	jugador.edad = 17
 	jugador.nivel = 1
 	jugador.xp = 0
 	jugador.puntos = 4
 	jugador.fama = 0
-	d.carrera = {
-		jugador = jugador, club = club, temporada = 1, divisiones = divs, campeones = false,
+	if not jugador.has("pais"):
+		jugador.pais = "Argentina"
+	# Las fuerzas vuelven a las del catálogo; los clubes editados quedan editados.
+	for i in d.clubes.size():
+		d.clubes[i].fuerza = Equipos.original(i).fuerza
+	d.carrera = _carrera_nueva(jugador, club)
+	_armar_temporada()
+	guardar()
+
+
+static func _carrera_nueva(jugador: Dictionary, club: int) -> Dictionary:
+	var ligas := {}
+	for l: Dictionary in Equipos.LIGAS:
+		if l.id != "sel":
+			ligas[l.id] = Equipos.de_liga(l.id)
+	return {
+		jugador = jugador, club = club, temporada = 1, ligas = ligas, zonas = [], continental = false,
 		stats = _stats(), total = _stats(), historia = [], trofeos = [],
 		fixture = [], fecha = 0, partidos = [], copas = {}, cierre = {},
 	}
-	_armar_temporada()
-	guardar()
 
 
 static func _stats() -> Dictionary:
@@ -246,36 +355,110 @@ static func _stats() -> Dictionary:
 
 
 func _armar_temporada() -> void:
-	var ids: Array = c.divisiones[division()].duplicate()
+	var l := liga()
+	var ids: Array = c.ligas[l.id].duplicate()
 	_mezclar(ids)
-	c.fixture = Liga.fixture(ids)
+	c.zonas = [ids]
+	if ids.size() >= ZONA_DESDE:
+		# Dos zonas parejas: se reparten de a dos por fuerza.
+		ids.sort_custom(func(a, b): return d.clubes[a].fuerza > d.clubes[b].fuerza)
+		var a := []
+		var b := []
+		for i in ids.size():
+			(a if (i % 4) in [0, 3] else b).append(ids[i])
+		if a.size() != b.size():
+			var de := a if a.size() > b.size() else b
+			(b if a.size() > b.size() else a).append(de.pop_back())
+		for z in [a, b]:
+			_mezclar(z)
+		c.zonas = [a, b]
+	c.fixture = Liga.fixture(c.zonas[0])
+	if c.zonas.size() == 2:
+		var otra := Liga.fixture(c.zonas[1])
+		for i in c.fixture.size():
+			c.fixture[i].append_array(otra[i])
 	c.fecha = 0
 	c.partidos = []
 	c.stats = _stats()
 	c.cierre = {}
-	c.copas = {nacional = _copa(_cruces_nacional())}
-	if c.campeones:
-		var quienes := range(32, 39)
-		quienes.append(c.club)
-		_mezclar(quienes)
-		c.copas.campeones = _copa(quienes)
+	c.copas = {nacional = _copa(_cruces_nacional(), [0.15, 0.4, 0.65, 0.9])}
+	if c.continental:
+		c.copas.continental = _copa(_cruces_continental(), [0.25, 0.5, 0.75, 1.0])
+	_saltar_libres()
 
 
-static func _copa(quienes: Array) -> Dictionary:
-	return {vivos = quienes, ronda = 0, rondas = [], campeon = -1}
+## `cuando`: después de qué parte de la liga se juega cada ronda.
+func _copa(quienes: Array, cuando: Array, mio := -1) -> Dictionary:
+	_mezclar(quienes)
+	return {vivos = quienes, ronda = 0, rondas = [], campeon = -1, mio = c.club if mio == -1 else mio, cuando = cuando.map(func(x): return ceili(x * c.fixture.size()))}
 
 
 func _cruces_nacional() -> Array:
-	var quienes: Array = c.divisiones[0].duplicate()
-	for i in 4:
-		quienes.append(c.divisiones[1][i])
-	for i in 2:
-		quienes.append(c.divisiones[2][i])
-		quienes.append(c.divisiones[3][i])
+	var ligas := Equipos.ligas_de(liga().pais)
+	var quienes: Array = c.ligas[ligas[0].id].duplicate()
+	quienes.sort_custom(func(a, b): return d.clubes[a].fuerza > d.clubes[b].fuerza)
+	if ligas.size() > 1:
+		quienes = quienes.slice(0, 10) + c.ligas[ligas[1].id].slice(0, 4) + c.ligas[ligas[2].id].slice(0, 2)
+	# Ligas chicas: completan los que no son de Primera con los del país vecino de la lista.
+	elif quienes.size() < 16:
+		quienes.append_array(_vecinos(quienes, 16 - quienes.size()))
+	quienes = quienes.slice(0, 16)
 	if not c.club in quienes:
 		quienes[-1] = c.club
-	_mezclar(quienes)
 	return quienes
+
+
+## Clubes de otros países con una fuerza parecida a los más débiles de `ya`.
+func _vecinos(ya: Array, n: int) -> Array:
+	var f: float = d.clubes[ya[-1]].fuerza
+	var zona: String = liga().zona
+	var otros := []
+	for l: Dictionary in Equipos.LIGAS:
+		if l.zona == zona and l.pais != liga().pais:
+			otros.append_array(c.ligas[l.id])
+	otros.sort_custom(func(a, b): return absf(d.clubes[a].fuerza - f) < absf(d.clubes[b].fuerza - f))
+	return otros.slice(0, n)
+
+
+## Los mejores del continente, hasta tres por país.
+func _cruces_continental() -> Array:
+	var europa: bool = liga().zona == "europa"
+	var todos := []
+	for l: Dictionary in Equipos.LIGAS:
+		if l.nivel == 0 and l.id != "sel" and (l.zona == "europa") == europa:
+			var ids: Array = c.ligas[l.id].duplicate()
+			ids.sort_custom(func(a, b): return d.clubes[a].fuerza > d.clubes[b].fuerza)
+			todos.append_array(ids.slice(0, 3))
+	todos.erase(c.club)
+	var suerte_ := {}
+	for id in todos:
+		suerte_[id] = d.clubes[id].fuerza + azar.randfn(0, 4)
+	todos.sort_custom(func(a, b): return suerte_[a] > suerte_[b])
+	return todos.slice(0, 15) + [c.club]
+
+
+func seleccion() -> int:
+	var i: int = Equipos.de_liga("sel").filter(func(id): return Equipos.original(id).nombre == c.jugador.get("pais", "Argentina")).front()
+	return i
+
+
+## La selección llama cuando el juego y la fama alcanzan; a las más fuertes cuesta más llegar.
+func convocado() -> bool:
+	var v := 0.0
+	for k in c.jugador.at:
+		v += c.jugador.at[k] / 5.0
+	return v + c.jugador.fama / 10.0 >= d.clubes[seleccion()].fuerza - 35.0
+
+
+func _cruces_mundial() -> Array:
+	var mia := seleccion()
+	var todas := Equipos.de_liga("sel")
+	todas.erase(mia)
+	var suerte_ := {}
+	for id in todas:
+		suerte_[id] = d.clubes[id].fuerza + azar.randfn(0, 6)
+	todas.sort_custom(func(a, b): return suerte_[a] > suerte_[b])
+	return todas.slice(0, 15) + [mia]
 
 
 func _mezclar(a: Array) -> void:
@@ -286,11 +469,22 @@ func _mezclar(a: Array) -> void:
 		a[j] = x
 
 
+## Liga donde está hoy un club (el tuyo si no se dice cuál).
+func liga(id := -1) -> Dictionary:
+	if id < 0:
+		id = c.club
+	for k: String in c.ligas:
+		if id in c.ligas[k]:
+			return Equipos.liga(k)
+	return Equipos.liga("sel")
+
+
 func division() -> int:
-	for i in 4:
-		if c.club in c.divisiones[i]:
-			return i
-	return 3
+	return liga().nivel
+
+
+func zona(id := -1) -> int:
+	return 1 if c.zonas.size() > 1 and (c.club if id < 0 else id) in c.zonas[1] else 0
 
 
 func club(id := -1) -> Dictionary:
@@ -302,8 +496,19 @@ func club_libre(id: int) -> Dictionary:
 	return d.clubes[id]
 
 
-func tabla(div := -1) -> Array:
-	return Liga.tabla(c.divisiones[division() if div < 0 else div], c.partidos if div < 0 or div == division() else [])
+func tabla(cual := -1) -> Array:
+	return Liga.tabla(c.zonas[zona() if cual < 0 else cual], c.partidos)
+
+
+## Los clubes de tu liga de mejor a peor, juntando las zonas.
+func orden_general() -> Array:
+	var filas := []
+	for z in c.zonas.size():
+		var t := tabla(z)
+		for i in t.size():
+			filas.append([i, -t[i].pts, -(t[i].gf - t[i].gc), t[i].id])
+	filas.sort()
+	return filas.map(func(f): return f[3])
 
 
 func posicion() -> int:
@@ -318,19 +523,16 @@ func posicion() -> int:
 func proximo() -> Dictionary:
 	if not hay_carrera():
 		return {}
-	for k: String in ["nacional", "campeones"]:
-		if not c.copas.has(k):
-			continue
+	for k: String in c.copas:
 		var copa: Dictionary = c.copas[k]
-		if copa.campeon < 0 and c.club in copa.vivos and copa.ronda < CALENDARIO[k].size() and c.fecha > CALENDARIO[k][copa.ronda]:
-			var i: int = copa.vivos.find(c.club)
-			var rival: int = copa.vivos[i ^ 1]
-			return {tipo = k, titulo = Liga.COPAS[k], ronda = Liga.RONDAS[copa.vivos.size()], rival = rival, local = i % 2 == 0, final = copa.vivos.size() == 2}
+		if copa.campeon < 0 and copa.mio in copa.vivos and c.fecha >= copa.cuando[copa.ronda]:
+			var i: int = copa.vivos.find(copa.mio)
+			return {tipo = k, titulo = Liga.COPAS[k], ronda = Liga.RONDAS[copa.vivos.size()], rival = copa.vivos[i ^ 1], mio = copa.mio, local = i % 2 == 0, final = copa.vivos.size() == 2}
 	if c.fecha < c.fixture.size():
 		for par in c.fixture[c.fecha]:
 			if c.club in par:
 				var local: bool = par[0] == c.club
-				return {tipo = "liga", titulo = Liga.DIVISIONES[division()], ronda = "Fecha %d de %d" % [c.fecha + 1, FECHAS], rival = par[1] if local else par[0], local = local, final = false}
+				return {tipo = "liga", titulo = liga().nombre, ronda = "Fecha %d de %d" % [c.fecha + 1, c.fixture.size()], rival = par[1] if local else par[0], mio = c.club, local = local, final = false}
 	return {}
 
 
@@ -343,8 +545,8 @@ func chances() -> int:
 
 
 ## Probabilidad de gol rival y de un compañero en cada tramo del partido.
-func suerte(rival: int, local: bool) -> Dictionary:
-	var dif: float = d.clubes[rival].fuerza - club().fuerza - (3 if local else 0)
+func suerte(rival: int, local: bool, mio := -1) -> Dictionary:
+	var dif: float = d.clubes[rival].fuerza - club(mio).fuerza - (3 if local else 0)
 	var ellos := clampf(0.34 + dif / 110.0, 0.15, 0.6)
 	var nosotros := clampf(0.08 - dif / 260.0, 0.02, 0.2)
 	if mejora("m_muralla"):
@@ -379,6 +581,7 @@ func terminar(r: Dictionary) -> Dictionary:
 		_jugar_fecha(p, r)
 	else:
 		trofeo = _jugar_copa(p, gano)
+	_abrir_copas()
 	if proximo().is_empty():
 		var t := _cerrar_temporada()
 		if t != "":
@@ -418,10 +621,39 @@ func _jugar_fecha(p: Dictionary, r: Dictionary) -> void:
 		if c.club in par:
 			c.partidos.append([par[0], par[1], r.favor if p.local else r.contra, r.contra if p.local else r.favor])
 		else:
-			var a: float = d.clubes[par[0]].fuerza
-			var b: float = d.clubes[par[1]].fuerza
-			c.partidos.append([par[0], par[1], Liga.goles(a, b, true, azar), Liga.goles(b, a, false, azar)])
+			_simular(par)
 	c.fecha += 1
+	_saltar_libres()
+	_copas_sin_vos()
+
+
+func _simular(par: Array) -> void:
+	var a: float = d.clubes[par[0]].fuerza
+	var b: float = d.clubes[par[1]].fuerza
+	c.partidos.append([par[0], par[1], Liga.goles(a, b, true, azar), Liga.goles(b, a, false, azar)])
+
+
+## En las zonas impares un equipo queda libre: esa fecha se juega sin vos.
+func _saltar_libres() -> void:
+	while c.fecha < c.fixture.size() and not c.fixture[c.fecha].any(func(par): return c.club in par):
+		for par in c.fixture[c.fecha]:
+			_simular(par)
+		c.fecha += 1
+
+
+## Al terminar la liga aparecen la liguilla y, cada dos temporadas, el Mundial.
+func _abrir_copas() -> void:
+	if c.fecha < c.fixture.size():
+		return
+	if c.zonas.size() > 1 and not c.copas.has("liguilla"):
+		var a := tabla(0)
+		var b := tabla(1)
+		c.copas.liguilla = _copa([], [1.0, 1.0, 1.0])
+		# Primero contra cuarto de la otra zona, y así.
+		for x in [[a, 0, b, 3], [b, 1, a, 2], [b, 0, a, 3], [a, 1, b, 2]]:
+			c.copas.liguilla.vivos.append_array([x[0][x[1]].id, x[2][x[3]].id])
+	if c.temporada % 2 == 0 and not c.copas.has("mundial") and proximo().is_empty():
+		c.copas.mundial = _copa(_cruces_mundial(), [1.0, 1.0, 1.0, 1.0], seleccion() if convocado() else -2)
 	_copas_sin_vos()
 
 
@@ -429,15 +661,15 @@ func _jugar_fecha(p: Dictionary, r: Dictionary) -> void:
 func _copas_sin_vos() -> void:
 	for k: String in c.copas:
 		var copa: Dictionary = c.copas[k]
-		while copa.campeon < 0 and not c.club in copa.vivos and copa.ronda < CALENDARIO[k].size() and c.fecha > CALENDARIO[k][copa.ronda]:
+		while copa.campeon < 0 and not copa.mio in copa.vivos and c.fecha >= copa.cuando[copa.ronda]:
 			_ronda(copa, -1, false)
 
 
 func _jugar_copa(p: Dictionary, gano: bool) -> String:
 	var copa: Dictionary = c.copas[p.tipo]
-	_ronda(copa, c.club, gano)
-	if copa.campeon == c.club:
-		_trofeo(p.titulo)
+	_ronda(copa, copa.mio, gano)
+	if copa.campeon == copa.mio and p.tipo != "liguilla":
+		_trofeo(p.titulo, copa.mio)
 		return p.titulo
 	_copas_sin_vos()
 	return ""
@@ -464,88 +696,94 @@ func _ronda(copa: Dictionary, mio: int, gano: bool) -> void:
 		copa.campeon = siguen[0]
 
 
-func _trofeo(nombre: String) -> void:
-	c.trofeos.append({nombre = nombre, temporada = c.temporada, club = club().nombre})
+func _trofeo(nombre: String, quien := -1) -> void:
+	c.trofeos.append({nombre = nombre, temporada = c.temporada, club = club(quien).nombre})
 	c.jugador.fama += 15
 
 
 func _cerrar_temporada() -> String:
-	var div := division()
+	var l := liga()
+	var orden := orden_general()
+	var lugar: int = orden.find(c.club)
 	var pos := posicion()
-	var t := tabla()
 	var trofeo := ""
-	if pos == 1:
-		trofeo = Liga.DIVISIONES[div]
+	var campeon: int = c.copas.liguilla.campeon if c.copas.has("liguilla") else orden[0]
+	if campeon == c.club:
+		trofeo = l.nombre
 		_trofeo(trofeo)
 	c.historia.append({
-		temporada = c.temporada, club = club().nombre, division = Liga.DIVISIONES[div], puesto = pos,
+		temporada = c.temporada, club = club().nombre, division = l.nombre, puesto = pos,
 		goles = c.stats.goles, asist = c.stats.asist, pj = c.stats.pj,
 	})
+	var ligas := Equipos.ligas_de(l.pais)
 	var pasa := "sigue"
-	if pos <= 2 and div > 0:
+	if lugar < 2 and l.nivel > 0:
 		pasa = "sube"
-	elif pos >= 7 and div < 3:
+	elif lugar >= orden.size() - 2 and l.nivel < ligas.size() - 1:
 		pasa = "baja"
-	c.campeones = div == 0 and pos <= 2
-	# Ascensos y descensos de las cuatro divisiones.
-	var orden := []
-	for i in 4:
-		if i == div:
-			orden.append(t.map(func(f): return f.id))
-		else:
-			var ids: Array = c.divisiones[i].duplicate()
+	c.continental = l.nivel == 0 and (lugar < 4 or campeon == c.club or c.copas.nacional.campeon == c.club)
+	_ascensos(l, orden)
+	c.cierre = {puesto = pos, liga = l.nombre, pasa = pasa, campeon = campeon, ofertas = _ofertas()}
+	return trofeo
+
+
+## Dos suben y dos bajan entre las categorías de cada país que tiene más de una.
+func _ascensos(mia: Dictionary, orden_mio: Array) -> void:
+	for pais: String in Equipos.paises():
+		var ligas := Equipos.ligas_de(pais)
+		if ligas.size() < 2:
+			continue
+		var orden := []
+		for l: Dictionary in ligas:
+			if l.id == mia.id:
+				orden.append(orden_mio.duplicate())
+				continue
+			var ids: Array = c.ligas[l.id].duplicate()
 			var suerte_ := {}
 			for id in ids:
 				suerte_[id] = d.clubes[id].fuerza + azar.randfn(0, 6)
 			ids.sort_custom(func(a, b): return suerte_[a] > suerte_[b])
 			orden.append(ids)
-	for i in 3:
-		var bajan: Array = orden[i].slice(6 if i == 0 else 8, 8 if i == 0 else 10)
-		var suben: Array = orden[i + 1].slice(0, 2)
-		# orden[i] ya recibió a los que bajaron de arriba, al final de la lista.
-		if i > 0:
-			bajan = orden[i].slice(orden[i].size() - 4, orden[i].size() - 2)
-		for id in bajan:
-			orden[i].erase(id)
-		for id in suben:
-			orden[i + 1].erase(id)
-		orden[i].append_array(suben)
-		orden[i + 1].append_array(bajan)
-	c.divisiones = orden
-	# La fuerza se acomoda a la división donde queda cada uno.
-	for i in 4:
-		var rango: Array = Liga.FUERZAS[i]
-		for id in orden[i]:
-			var f: float = d.clubes[id].fuerza
-			var meta := clampf(f + azar.randf_range(-2, 2), rango[0] - 2, rango[1] + 2)
-			d.clubes[id].fuerza = roundi(lerpf(f, meta, 0.7))
-	c.cierre = {puesto = pos, division = div, pasa = pasa, ofertas = _ofertas()}
-	return trofeo
+		var suben := orden.map(func(o): return o.slice(0, 2))
+		var bajan := orden.map(func(o): return o.slice(-2))
+		for i in ligas.size():
+			var nuevos: Array = orden[i].filter(func(id): return not (i > 0 and id in suben[i]) and not (i < ligas.size() - 1 and id in bajan[i]))
+			if i < ligas.size() - 1:
+				nuevos.append_array(suben[i + 1])
+			if i > 0:
+				nuevos = bajan[i - 1] + nuevos
+			c.ligas[ligas[i].id] = nuevos
+			# La fuerza se acomoda de a poco a la categoría donde queda cada uno.
+			var rango: Array = ligas[i].fuerza
+			for id in nuevos:
+				var f: float = d.clubes[id].fuerza
+				d.clubes[id].fuerza = roundi(lerpf(f, clampf(f + azar.randf_range(-2, 2), rango[0] - 2, rango[1] + 2), 0.7))
 
 
-func _division_de(id: int) -> int:
-	for i in 4:
-		if id in c.divisiones[i]:
-			return i
-	return 0
-
-
+## Hasta cuatro clubes un poco más fuertes que el tuyo; los de afuera aparecen cuando la fama cruza la frontera.
 func _ofertas() -> Array:
 	var techo: float = 38.0 + c.jugador.fama * 0.12 + c.jugador.nivel * 0.9
 	var mio: int = club().fuerza
-	var opciones := range(32).filter(func(id):
-		var f: int = d.clubes[id].fuerza
-		return id != c.club and f <= techo and f > mio and _division_de(id) in [division(), division() - 1])
-	opciones.sort_custom(func(a, b): return d.clubes[a].fuerza > d.clubes[b].fuerza)
-	opciones = opciones.slice(0, 6)
-	_mezclar(opciones)
-	return opciones.slice(0, 3)
+	var pais: String = liga().pais
+	var de_casa := []
+	var de_afuera := []
+	for k: String in c.ligas:
+		var casa: bool = Equipos.liga(k).pais == pais
+		for id: int in c.ligas[k]:
+			var f: int = d.clubes[id].fuerza
+			if id != c.club and f <= techo and f > mio and f <= mio + (16 if casa else 22):
+				(de_casa if casa else de_afuera).append(id)
+	_mezclar(de_casa)
+	_mezclar(de_afuera)
+	var out := de_casa.slice(0, 2)
+	out.append_array(de_afuera.slice(0, 4 - out.size()))
+	return out
 
 
 func seguir(club_nuevo: int) -> void:
+	if club_nuevo != c.club:
+		c.continental = c.continental and liga(club_nuevo).nivel == 0
 	c.club = club_nuevo
-	if division() != 0:
-		c.campeones = false
 	c.temporada += 1
 	c.jugador.edad += 1
 	_armar_temporada()

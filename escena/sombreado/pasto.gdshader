@@ -34,8 +34,13 @@ void fragment() {
 	c = mix(c, vec3(0.30, 0.205, 0.12) * (0.75 + 0.5 * a.r), barro * 0.85);
 	float l = raya(p.y, 0.06) * step(abs(p.x), 34.0);
 	l = max(l, raya(abs(p.x) - 34.0, 0.06) * step(0.0, p.y));
-	l = max(l, marco(p, 9.16, 5.5));
-	l = max(l, marco(p, 20.16, 16.5));
+	l = max(l, raya(p.y - 105.0, 0.06) * step(abs(p.x), 34.0));
+	l *= step(p.y, 105.06);
+	vec2 e = vec2(p.x, 105.0 - p.y); // el área de enfrente
+	l = max(l, max(marco(p, 9.16, 5.5), marco(e, 9.16, 5.5)));
+	l = max(l, max(marco(p, 20.16, 16.5), marco(e, 20.16, 16.5)));
+	float de = length(e - vec2(0.0, 11.0));
+	l = max(l, max(raya(de - 9.15, 0.06) * step(16.5, e.y), 1.0 - smoothstep(0.1, 0.14, de)));
 	float dp = length(p - vec2(0.0, 11.0));
 	l = max(l, raya(dp - 9.15, 0.06) * step(16.5, p.y));
 	l = max(l, 1.0 - smoothstep(0.1, 0.14, dp));
@@ -45,7 +50,7 @@ void fragment() {
 	// La cal queda sobre las briznas: se corta un poco.
 	c = mix(c, vec3(0.80, 0.83, 0.78) * (0.82 + 0.3 * a.r), l * clamp(0.96 - gasto * 0.55 * b.b - (0.5 - a.r) * 0.35, 0.0, 1.0));
 	// Pista de cemento afuera de la cancha y sombra al pie de las tribunas.
-	float fuera = max(abs(p.x) - 37.2, -p.y - 4.4);
+	float fuera = max(abs(p.x) - 37.2, abs(p.y - 52.5) - 56.9);
 	c = mix(c, vec3(0.27, 0.26, 0.25) * (0.8 + 0.3 * manchas), smoothstep(-0.05, 0.05, fuera) * step(gasto, 0.9));
 	c *= 1.0 - 0.45 * smoothstep(orilla - 3.0, orilla, -p.y);
 	ALBEDO = c;

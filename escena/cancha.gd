@@ -1,6 +1,6 @@
 class_name Cancha
 extends Node3D
-## Pasto, arco, red, tribunas, cielo y luces. `nivel` va de 0 (barrio) a 3 (estadio grande).
+## Pasto, arco, red, cielo y luces. Las tribunas las arma Estadio. `nivel` va de 0 (barrio) a 3 (estadio grande).
 
 const TRAPOS := ["SIEMPRE CON VOS", "DEL BARRIO AL CIELO", "EN LAS BUENAS Y EN LAS MALAS", "LOS DE LA ESQUINA", "ACÁ NADIE SE RINDE", "ESTA ES TU GENTE", "DE PIBE TE SIGO", "LA CUNA DEL ZURDAZO"]
 
@@ -10,8 +10,7 @@ var relleno := DirectionalLight3D.new()
 var nivel := -1
 var _armado: Node3D
 var _red: ShaderMaterial
-var _gente: ShaderMaterial
-var _telas: ShaderMaterial
+var estadio: Estadio
 var _papelitos: CPUParticles3D
 var _aliento := 0.0
 var aliento := 0.0 ## 0..1: cuánto salta la hinchada mientras canta
@@ -29,8 +28,9 @@ func _init() -> void:
 	add_child(relleno)
 
 
-func armar(nuevo_nivel: int, hora: int, c1: String, c2: String, publico := 1.0) -> void:
-	nivel = nuevo_nivel
+## `club`: de quién es la cancha (colores, estadio, ciudad, capacidad y forma). `visita` tiene su sector en la tribuna.
+func armar(club: Dictionary, hora: int, visita := {}, lleno := 0.94) -> void:
+	nivel = Estadio.nivel_de(club.get("cabe", 40))
 	if _armado:
 		_armado.queue_free()
 	_armado = Node3D.new()
@@ -39,20 +39,21 @@ func armar(nuevo_nivel: int, hora: int, c1: String, c2: String, publico := 1.0) 
 	_pasto()
 	_arco()
 	var azar := RandomNumberGenerator.new()
-	azar.seed = hash(c1 + c2) + nivel
+	azar.seed = hash(club.c1 + club.c2) + nivel
+	estadio = Estadio.new(club, visita, _noche, _luz_gente, sombras, lleno)
+	_armado.add_child(estadio)
 	if nivel == 0:
 		_barrio(azar)
-	_tribunas(c1, c2, publico, azar)
-	_carteles(c1, c2)
-	_trapos(c1, c2, azar)
-	_cotillon(c1, c2)
+	_carteles(club.c1, club.c2)
+	_trapos(club.c1, club.c2, azar)
+	_cotillon(club.c1, club.c2)
 
 
 ## Mañana, atardecer y noche: [cielo alto, cielo bajo, nube, sombra de nube, sol, energía, dirección, ambiente, energía, nubes, luz del público]
 const HORAS := [
 	["2c69b8", "a9cbe6", "ffffff", "a7b6c8", "fff1d6", 0.98, Vector3(-48, 35, 0), "9db8d6", 0.4, 0.5, "f4f0e6"],
 	["3b4f86", "f0a673", "ffc9a0", "8d6a86", "ffb877", 1.12, Vector3(-22, 58, 0), "a08fae", 0.46, 0.58, "e6b79a"],
-	["050816", "1a2748", "2a3658", "111a33", "eaf1ff", 0.85, Vector3(-62, -30, 0), "7a8bb8", 0.42, 0.42, "8c93ad"],
+	["050816", "1a2748", "2a3658", "111a33", "eaf1ff", 0.85, Vector3(-62, -30, 0), "7a8bb8", 0.42, 0.42, "a3abc6"],
 ]
 var _luz_gente := Color.WHITE
 
@@ -81,7 +82,7 @@ func _luz(hora: int) -> void:
 	e.tonemap_white = 1.6
 	e.fog_enabled = true
 	e.fog_light_color = Color(h[1])
-	e.fog_density = 0.0014
+	e.fog_density = 0.001
 	e.fog_sky_affect = 0.0
 	entorno.environment = e
 	sol.light_color = Color(h[4])
@@ -104,13 +105,13 @@ func _pasto() -> void:
 	var m := ShaderMaterial.new()
 	m.shader = _segun_calidad(preload("res://escena/sombreado/pasto.gdshader"))
 	m.set_shader_parameter("mata", preload("res://arte/pasto.png"))
-	var tonos: Array = [["66793a", "586b32"], ["547a38", "446a2f"], ["47783a", "376431"], ["40773c", "2d5f32"]][nivel]
+	var tonos: Array = [["66793a", "586b32"], ["547a38", "446a2f"], ["41692f", "32562a"], ["3c6431", "2b4f28"]][nivel]
 	m.set_shader_parameter("claro", Color(tonos[0]))
 	m.set_shader_parameter("oscuro", Color(tonos[1]))
 	m.set_shader_parameter("gasto", [1.0, 0.55, 0.25, 0.0][nivel])
 	var plano := PlaneMesh.new()
-	plano.size = Vector2(150, 150)
-	_malla(plano, m, Vector3(0, 0, 40))
+	plano.size = Vector2(96, 140)
+	_malla(plano, m, Vector3(0, 0, 52.5))
 
 
 func _malla(malla: Mesh, mat: Material, pos: Vector3, rot := Vector3.ZERO, sombra := false) -> MeshInstance3D:
@@ -231,114 +232,6 @@ func _barrio(azar: RandomNumberGenerator) -> void:
 		_caja(Vector3(0.25, 1.5, 70), "cdbfa6", Vector3(s * 39, 0.75, 25))
 
 
-func _tribunas(c1: String, c2: String, publico: float, azar: RandomNumberGenerator) -> void:
-	var filas: int = [2, 7, 12, 19][nivel]
-	var puestos := []
-	var cemento: String = ["8a857a", "85878a", "767c86", "666c78"][nivel]
-	# Fondo y laterales: [centro, giro, largo]
-	var lados := [[Vector3(0, 0, -9.0 if nivel else -7.6), 0.0, 66.0 if nivel else 20.0]]
-	if nivel > 0:
-		lados.append([Vector3(-41, 0, 22), PI / 2, 72.0])
-		lados.append([Vector3(41, 0, 22), -PI / 2, 72.0])
-		lados.append([Vector3(0, 0, 64), PI, 66.0])
-	var banderas := []
-	for l in lados:
-		var base := Transform3D(Basis(Vector3.UP, l[1]), l[0])
-		var largo: float = l[2]
-		var alto_f := 0.55 if nivel < 3 else 0.6
-		for f in filas:
-			var alto := 1.0 + f * alto_f
-			var b := BoxMesh.new()
-			b.size = Vector3(largo, alto_f, 1.0)
-			var n := _malla(b, Figura.material(Color(cemento).darkened(0.12 * (f % 2)).to_html(false)), Vector3.ZERO)
-			n.transform = base * Transform3D(Basis(), Vector3(0, alto - alto_f * 0.5, -f * 0.9))
-			var x := -largo / 2 + 0.5
-			while x < largo / 2 - 0.4:
-				var pasillo := absf(fposmod(x + 5.5, 11.0) - 5.5) < 0.6
-				if not pasillo and azar.randf() < [0.55, 0.66, 0.82, 0.94][nivel] * publico:
-					puestos.append(base * Transform3D(Basis().scaled(Vector3.ONE * azar.randf_range(0.93, 1.06)), Vector3(x + azar.randf_range(-0.12, 0.12), alto + 1.1, -f * 0.9 + azar.randf_range(-0.12, 0.12))))
-				elif not pasillo and f > 0 and f % 3 == 1 and azar.randf() < 0.5 * publico:
-					banderas.append(base * Transform3D(Basis().scaled(Vector3.ONE * azar.randf_range(0.8, 1.35)), Vector3(x, alto + 2.4, -f * 0.9 + 0.3)))
-				x += 0.66
-		# Escaleras y baranda.
-		if nivel > 0:
-			var e := -floorf(largo / 22.0) * 11.0
-			while e <= largo / 2:
-				var esc := _caja(Vector3(1.0, 0.12, filas * 0.9 * 1.17), "b9bcc0", Vector3.ZERO)
-				esc.transform = base * Transform3D(Basis(Vector3.RIGHT, atan2(alto_f, 0.9)), Vector3(e, 0.75 + filas * alto_f * 0.5, -filas * 0.45 + 0.45))
-				e += 11.0
-			var muro := _caja(Vector3(largo, 1.25, 0.18), Color(c1).darkened(0.25).to_html(false), Vector3.ZERO)
-			muro.transform = base * Transform3D(Basis(), Vector3(0, 0.62, 0.62))
-			var barra := _caja(Vector3(largo, 0.05, 0.05), "d5d9de", Vector3.ZERO)
-			barra.transform = base * Transform3D(Basis(), Vector3(0, 1.75, 0.62))
-		var arriba := 1.0 + filas * alto_f
-		if nivel == 3:
-			var techo := _caja(Vector3(largo + 2.0, 0.3, 11), "dfe4ea", Vector3.ZERO)
-			techo.transform = base * Transform3D(Basis(Vector3.RIGHT, 0.1), Vector3(0, arriba + 5.6, -filas * 0.9 + 4.2))
-			var canto := _caja(Vector3(largo + 2.0, 0.9, 0.2), c1, Vector3.ZERO)
-			canto.transform = base * Transform3D(Basis(), Vector3(0, arriba + 5.1, -filas * 0.9 + 9.7))
-			for k in 7:
-				var viga := _caja(Vector3(0.25, 0.7, 10), "8d95a1", Vector3.ZERO)
-				viga.transform = base * Transform3D(Basis(Vector3.RIGHT, 0.1), Vector3((k - 3) * largo / 6.4, arriba + 5.15, -filas * 0.9 + 4.2))
-		if nivel >= 2:
-			var fondo := _caja(Vector3(largo, 6.2, 0.4), Color(cemento).darkened(0.45).to_html(false), Vector3.ZERO)
-			fondo.transform = base * Transform3D(Basis(), Vector3(0, arriba + 2.6, -filas * 0.9 - 0.3))
-			var cinta := _caja(Vector3(largo, 1.1, 0.42), c1, Vector3.ZERO)
-			cinta.transform = base * Transform3D(Basis(), Vector3(0, arriba + 3.6, -filas * 0.9 - 0.28))
-	var tope := 5200 if sombras else 2400
-	if puestos.size() > tope:
-		# Afuera primero los de los costados, que casi no se ven.
-		var fondo: int = puestos.size()
-		for i in puestos.size():
-			if absf(puestos[i].basis.x.normalized().x) < 0.5:
-				fondo = i
-				break
-		var resto := puestos.slice(fondo)
-		puestos.resize(mini(fondo, tope))
-		for i in tope - puestos.size():
-			puestos.append(resto[(i * 7919) % resto.size()])
-	var quad := QuadMesh.new()
-	quad.size = Vector2(1.5, 2.25)
-	var tonos := [Color(c1), Color(c1), Color(c1), Color(c2), Color(c2), Color("e9e4d8"), Color("3a4050"), Color("7a4a3a")]
-	_gente = ShaderMaterial.new()
-	_gente.shader = preload("res://escena/sombreado/publico.gdshader")
-	_gente.set_shader_parameter("plancha", preload("res://arte/publico.png"))
-	_gente.set_shader_parameter("luz", _luz_gente)
-	_monton(quad, _gente, puestos, func():
-		var t: Color = tonos[azar.randi() % tonos.size()]
-		return Color(t.r, t.g, t.b, azar.randf()).srgb_to_linear())
-	_telas = ShaderMaterial.new()
-	_telas.shader = preload("res://escena/sombreado/bandera.gdshader")
-	_telas.set_shader_parameter("c1", Color(c1))
-	_telas.set_shader_parameter("c2", Color(c2))
-	_telas.set_shader_parameter("luz", _luz_gente)
-	banderas.shuffle()
-	banderas.resize(mini(banderas.size(), [2, 14, 30, 46][nivel]))
-	var paño := PlaneMesh.new()
-	paño.orientation = PlaneMesh.FACE_Z
-	paño.size = Vector2(2.3, 1.45)
-	paño.subdivide_width = 7
-	paño.subdivide_depth = 1
-	_monton(paño, _telas, banderas, func(): return Color(azar.randf(), 0, 0, azar.randf()))
-	if nivel >= 1:
-		for s: float in [-1.0, 1.0]:
-			for z: float in [-15.0, 60.0]:
-				var p := Vector3(s * 36.5, 0, z)
-				var h: float = [0, 16, 22, 30][nivel]
-				_tubo(p, p + Vector3(0, h, 0), 0.32, "9aa3af")
-				var foco := _caja(Vector3(6, 3.4, 0.5), "20242c", p + Vector3(0, h, 0), Vector3(0.25 if z < 0 else -0.25, -s * 0.5 if z < 0 else PI + s * 0.5, 0))
-				var luces := _malla(QuadMesh.new(), Figura.material("ffffff"), Vector3.ZERO)
-				luces.mesh.size = Vector2(5.6, 3.0)
-				luces.transform = foco.transform * Transform3D(Basis(), Vector3(0, 0, 0.27))
-				var m := StandardMaterial3D.new()
-				m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-				m.albedo_color = Color("ffffff") if _noche else Color("a8b2be")
-				luces.material_override = m
-				if _noche:
-					var halo := _malla(QuadMesh.new(), _resplandor(), foco.position + Vector3(0, 0, signf(-z) * -0.8))
-					halo.mesh.size = Vector2(26, 26)
-
-
 static var _livianos := {}
 
 
@@ -354,29 +247,11 @@ func _segun_calidad(s: Shader) -> Shader:
 	return _livianos[s]
 
 
-func _resplandor() -> Material:
+static func resplandor() -> Material:
 	var m := ShaderMaterial.new()
 	m.shader = Shader.new()
 	m.shader.code = "shader_type spatial; render_mode unshaded, blend_add, depth_draw_never, fog_disabled; void vertex(){ MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]); } void fragment(){ float d = length(UV - 0.5) * 2.0; ALBEDO = vec3(0.75, 0.85, 1.0) * (pow(max(0.0, 1.0 - d), 3.0) * 0.5); }"
 	return m
-
-
-func _monton(malla: Mesh, mat: Material, donde: Array, color: Callable) -> void:
-	if donde.is_empty():
-		return
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = malla
-	mm.instance_count = donde.size()
-	for i in donde.size():
-		mm.set_instance_transform(i, donde[i])
-		mm.set_instance_color(i, color.call())
-	var mi := MultiMeshInstance3D.new()
-	mi.multimesh = mm
-	mi.material_override = mat
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_armado.add_child(mi)
 
 
 func _letrero(texto: String, tam: float, color: Color, pos: Vector3, giro := 0.0) -> void:
@@ -404,11 +279,11 @@ func _trapos(c1: String, c2: String, azar: RandomNumberGenerator) -> void:
 		var texto: String = frases.pop_at(azar.randi() % frases.size())
 		var fondo := c2 if i % 2 else c1
 		var ancho := 1.6 + texto.length() * 0.3
-		_caja(Vector3(ancho, 1.0, 0.04), fondo, Vector3(x, 1.72, -8.24), Vector3(0, 0, azar.randf_range(-0.015, 0.015)))
+		_caja(Vector3(ancho, 1.0, 0.04), fondo, Vector3(x, 1.72, -8.84), Vector3(0, 0, azar.randf_range(-0.015, 0.015)))
 		var tinta := Color(c1 if i % 2 else c2)
 		if absf(tinta.get_luminance() - Color(fondo).get_luminance()) < 0.25:
 			tinta = Figura.contraste(fondo)
-		_letrero(texto, 0.62, Color(tinta.r * luz, tinta.g * luz, tinta.b * luz), Vector3(x, 1.7, -8.2))
+		_letrero(texto, 0.62, Color(tinta.r * luz, tinta.g * luz, tinta.b * luz), Vector3(x, 1.7, -8.8))
 
 
 ## Papelitos para los goles.
@@ -475,8 +350,8 @@ func euforia(v: float) -> void:
 func _process(dt: float) -> void:
 	_euforia = move_toward(_euforia, 0.0, dt * 0.28)
 	_aliento = move_toward(_aliento, aliento, dt * 0.5)
-	if _gente:
+	if estadio:
 		var e := smoothstep(0.0, 0.6, _euforia)
-		_gente.set_shader_parameter("euforia", e)
-		_gente.set_shader_parameter("aliento", _aliento)
-		_telas.set_shader_parameter("euforia", e)
+		for m in [estadio.gente, estadio.gradas, estadio.led, estadio.telas] + estadio.get_meta("con_techo", []):
+			m.set_shader_parameter("euforia", e)
+			m.set_shader_parameter("aliento", _aliento)

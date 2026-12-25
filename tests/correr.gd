@@ -12,17 +12,17 @@ func ok(cond: bool, que: String) -> void:
 		printerr("FALLA: ", que)
 
 
+## Sin argumentos corre todo; `-- fisica`, `-- carrera` o `-- datos` corre un grupo (para hacerlos a la vez: sh tests/todo.sh).
+const GRUPOS := {fisica = ["_trazo", "_vuelo", "_arquero", "_acciones"], carrera = ["_liga", "_carrera"], datos = ["_guardado", "_clubes", "_camino"]}
+
+
 func _init() -> void:
-	_trazo()
-	_vuelo()
-	_arquero()
-	_acciones()
-	_liga()
-	_carrera()
-	_guardado()
-	_clubes()
-	_camino()
-	print("%d pruebas, %d fallas" % [hechos, fallos])
+	var pide := OS.get_cmdline_user_args()
+	for g: String in GRUPOS:
+		if pide.is_empty() or g in pide:
+			for f: String in GRUPOS[g]:
+				call(f)
+	print("%s: %d pruebas, %d fallas" % [" ".join(pide) if pide.size() else "todo", hechos, fallos])
 	quit(1 if fallos else 0)
 
 
@@ -208,17 +208,18 @@ func _acciones() -> void:
 
 
 func _liga() -> void:
-	var f := Liga.fixture(range(8))
-	ok(f.size() == 14, "14 fechas")
-	var pares := {}
-	for fecha in f:
-		var vistos := {}
-		for par in fecha:
-			vistos[par[0]] = 1
-			vistos[par[1]] = 1
-			pares["%d-%d" % par] = 1
-		ok(vistos.size() == 8, "todos juegan una vez por fecha")
-	ok(pares.size() == 56, "cada cruce, ida y vuelta")
+	for n in [8, 15, 20]:
+		var f := Liga.fixture(range(n))
+		ok(f.size() == (n if n % 2 else n - 1), "fechas para %d equipos" % n)
+		var pares := {}
+		for fecha in f:
+			var vistos := {}
+			for par in fecha:
+				vistos[par[0]] = 1
+				vistos[par[1]] = 1
+				pares["%d-%d" % [mini(par[0], par[1]), maxi(par[0], par[1])]] = 1
+			ok(vistos.size() == n - n % 2, "todos juegan una vez por fecha, y uno queda libre si son impares")
+		ok(pares.size() == n * (n - 1) / 2, "todos los cruces una vez")
 	var t := Liga.tabla([1, 2], [[1, 2, 3, 0], [2, 1, 1, 1]])
 	ok(t[0].id == 1 and t[0].pts == 4 and t[1].pts == 1, "la tabla suma bien")
 
@@ -232,18 +233,24 @@ func _partida(nombre := "user://prueba.json") -> Node:
 
 
 func _carrera() -> void:
-	var campeones := 0
-	var copas := 0
-	for semilla in 12:
+	var vistas := {}
+	var paises := Equipos.paises()
+	for semilla in 14:
 		var p := _partida()
 		p.guarda = false
 		p.azar.seed = semilla
-		p.empezar({nombre = "Prueba", numero = 10, piel = 1, pelo = 0}, 24 + semilla % 8)
+		var pais: String = "Argentina" if semilla < 6 else paises[semilla % paises.size()]
+		var entrada: Array = p.de_entrada(pais)
+		p.empezar({nombre = "Prueba", numero = 10, piel = 1, pelo = 0, pais = pais}, entrada[semilla % entrada.size()])
 		for temporada in 8:
 			var jugados := 0
+			var de_liga := 0
 			while not p.proximo().is_empty():
 				var prox: Dictionary = p.proximo()
-				ok(prox.rival != p.c.club, "no juega contra sí mismo")
+				ok(prox.rival != prox.mio, "no juega contra sí mismo")
+				ok(prox.mio == (p.seleccion() if prox.tipo == "mundial" else p.c.club), "juega con quien corresponde")
+				vistas[prox.tipo] = vistas.get(prox.tipo, 0) + 1
+				de_liga += int(prox.tipo == "liga")
 				var favor: int = p.azar.randi_range(0, 4)
 				var contra: int = p.azar.randi_range(0, 2)
 				var pen := 0
@@ -251,35 +258,43 @@ func _carrera() -> void:
 					pen = 1 if p.azar.randf() < 0.5 else -1
 				p.terminar({favor = favor, contra = contra, goles = mini(favor, 2), asist = 0, penales = pen})
 				jugados += 1
-				if jugados > 30:
+				if jugados > 45:
 					ok(false, "temporada infinita")
 					break
-			ok(jugados >= 15 and jugados <= 21, "partidos por temporada: %d" % jugados)
-			ok(p.c.partidos.size() == 56, "se jugó toda la liga")
+			ok(de_liga == p.c.zonas[p.zona()].size() - 1, "juega contra todos los de su zona: %d" % de_liga)
+			ok(jugados >= de_liga + 1 and jugados <= 36, "partidos por temporada: %d" % jugados)
+			var esperados := 0
+			for z in p.c.zonas:
+				esperados += z.size() * (z.size() - 1) / 2
+			ok(p.c.partidos.size() == esperados, "se jugó toda la liga")
 			for k in p.c.copas:
 				ok(p.c.copas[k].campeon >= 0, "la copa %s tiene campeón" % k)
-			campeones += int(p.c.copas.has("campeones"))
+			ok(p.c.copas.has("liguilla") == (p.c.zonas.size() > 1), "liguilla sólo con zonas")
 			var todos := {}
-			for div in p.c.divisiones:
-				ok(div.size() == 8, "divisiones de 8: %d" % div.size())
-				for id in div:
+			for l in Equipos.LIGAS:
+				if l.id == "sel":
+					continue
+				ok(p.c.ligas[l.id].size() == Equipos.de_liga(l.id).size(), "la liga %s conserva el tamaño" % l.id)
+				for id in p.c.ligas[l.id]:
 					todos[id] = 1
-			ok(todos.size() == 32, "nadie se pierde ni se repite")
+			ok(todos.size() == Equipos.cuantos() - Equipos.de_liga("sel").size(), "nadie se pierde ni se repite")
 			ok(p.c.cierre.has("ofertas"), "hay cierre de temporada")
-			var antes: int = p.c.cierre.division
-			var esperada: int = antes + {sube = -1, baja = 1, sigue = 0}[p.c.cierre.pasa]
-			ok(p.division() == esperada, "asciende o desciende donde corresponde")
+			var antes: Dictionary = Equipos.LIGAS.filter(func(l): return l.nombre == p.c.cierre.liga)[0]
+			ok(p.division() == antes.nivel + {sube = -1, baja = 1, sigue = 0}[p.c.cierre.pasa], "asciende o desciende donde corresponde")
 			var ofertas: Array = p.c.cierre.ofertas
-			p.seguir(ofertas[0] if temporada % 3 == 2 and ofertas.size() else p.c.club)
-		copas += p.c.trofeos.size()
+			for id in ofertas:
+				ok(p.club(id).fuerza > p.club().fuerza, "las ofertas son de clubes más fuertes")
+				vistas.exterior = vistas.get("exterior", 0) + int(p.liga(id).pais != p.liga().pais)
+			p.seguir(ofertas[-1] if temporada % 2 and ofertas.size() else p.c.club)
 		p.free()
-	print("copas de campeones jugadas ", campeones, ", trofeos ", copas)
-	ok(campeones > 0, "se llega a la Copa de Campeones")
+	print("partidos por torneo: ", vistas)
+	for k in ["liga", "nacional", "continental", "liguilla", "mundial", "exterior"]:
+		ok(vistas.get(k, 0) > 0, "aparece " + k)
 
 
 func _guardado() -> void:
 	var p := _partida()
-	p.empezar({nombre = "Ñandú", numero = 9, piel = 2, pelo = 1}, 25)
+	p.empezar({nombre = "Ñandú", numero = 9, piel = 2, pelo = 1}, p.de_entrada("Argentina")[5])
 	for id in Tienda.COSAS:
 		p.conseguir(id)
 		ok(p.tiene(id) and p.en_uso(id), "conseguir da y equipa " + id)
@@ -290,7 +305,8 @@ func _guardado() -> void:
 	p.terminar({favor = 2, contra = 1, goles = 2, asist = 0, penales = 0})
 	var q := _partida()
 	ok(q.cargar(), "se vuelve a cargar")
-	ok(JSON.stringify(q.d) == JSON.stringify(p.d), "lo cargado es igual")
+	ok(q._texto() == p._texto() and q.d.clubes == p.d.clubes, "lo cargado es igual")
+	ok(q._texto().length() < 40000, "la partida guardada es chica: %d" % q._texto().length())
 	ok(q.c.jugador.nombre == "Ñandú", "respeta la eñe")
 	ok(q.proximo() == p.proximo(), "sigue en el mismo partido")
 	var r := _partida("user://otra.json")
@@ -306,29 +322,29 @@ func _guardado() -> void:
 
 func _clubes() -> void:
 	var nombres := {}
-	for f: Array in Liga.CLUBES + Liga.SUPLENTES:
-		nombres[f[0]] = 1
-		ok(f[1].length() == 3 and f[4] in range(12), "fila bien armada: " + f[0])
-		ok(Color.html_is_valid(f[2]) and Color.html_is_valid(f[3]), "colores válidos: " + f[0])
-	ok(Liga.CLUBES.size() == 39 and nombres.size() == 39 + Liga.SUPLENTES.size(), "39 clubes y ninguno repetido")
-	# Una partida de la versión anterior: recibe los clubes reales y respeta el que se editó.
+	for i in Equipos.cuantos():
+		var e := Equipos.original(i)
+		nombres[e.nombre] = 1
+		ok(e.sigla.length() == 3 and e.dibujo in range(13) and e.cabe > 0 and e.estadio != "", "equipo bien armado: " + e.nombre)
+		for k in ["c1", "c2", "short", "medias", "tinta"]:
+			ok(not e.has(k) or Color.html_is_valid(e[k]), "colores válidos: " + e.nombre)
+	ok(nombres.size() == Equipos.cuantos() and Equipos.cuantos() >= 400, "400 equipos y ninguno repetido")
+	for pais in Equipos.paises():
+		ok(Equipos.de_liga("sel").any(func(id): return Equipos.original(id).nombre == pais), "hay selección de " + pais)
+	# Una partida de la versión 1, guardada por el juego de entonces.
+	var texto := FileAccess.get_file_as_string("res://tests/partida_v1.json")
+	var v: Dictionary = JSON.parse_string(texto)
 	var p := _partida("user://vieja.json")
-	p.empezar({nombre = "Viejo", numero = 7, piel = 0, pelo = 0}, 24)
-	for i in 39:
-		Liga.pintar(p.d.clubes[i], Liga.INVENTADOS[i])
-		p.d.clubes[i].fuerza = 40 + i
-	p.d.clubes[3].nombre = "Mi Club"
-	p.d.erase("equipos")
-	p.d.erase("camino")
+	ok(p.leer_texto(texto), "carga una partida vieja")
+	ok(p.c.jugador.nombre == "Viejo Zurdo" and p.c.jugador.nivel == int(v.carrera.jugador.nivel) and p.c.total.goles == int(v.carrera.total.goles), "conserva al jugador y sus números")
+	ok(p.c.trofeos.size() == v.carrera.trofeos.size() and p.c.historia.size() == v.carrera.historia.size(), "conserva vitrina e historia")
+	ok(p.club().nombre == v.clubes[int(v.carrera.club)].nombre, "sigue en su club")
+	ok(p.d.usa.botines == "b_rayo" and p.d.record_practica == 9 and p.total_estrellas() == 3, "conserva armario, récord y estrellas")
+	ok(p.d.clubes.filter(func(x): return x.nombre == "Mi Club" and x.c1 == "7a4a2b").size() == 1, "conserva el club editado")
+	ok(not p.proximo().is_empty(), "tiene partido para jugar")
 	p.guardar()
 	var q := _partida("user://vieja.json")
-	ok(q.cargar(), "carga una partida vieja")
-	ok(q.d.clubes[0].nombre == "Boca Juniors" and q.d.clubes[0].fuerza == 40, "recibe los clubes reales y conserva la fuerza")
-	ok(q.d.clubes[3].nombre == "Mi Club" and q.d.clubes[3].c1 == "f7f7f7", "no pisa un club editado")
-	ok(q.c.jugador.nombre == "Viejo" and q.d.equipos == 2 and q.d.camino == {}, "conserva la carrera")
-	q.d.clubes[0].nombre = "Otro"
-	q.guardar()
-	ok(p.cargar() and p.d.clubes[0].nombre == "Otro", "actualiza una sola vez")
+	ok(q.cargar() and q._texto() == p._texto(), "después se guarda en el formato nuevo")
 	DirAccess.remove_absolute("user://vieja.json")
 	p.free()
 	q.free()
