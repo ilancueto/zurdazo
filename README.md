@@ -7,7 +7,7 @@ Hecho en Godot 4.8 con GDScript. Las figuras, estadios, sonidos y clubes son pro
 ## Abrirlo y exportarlo
 
 - Editor: abrí `project.godot` con Godot 4.8.
-- Web: con las plantillas instaladas, `godot --headless --export-release Web build/web/index.html`. Para probarlo: `python3 -m http.server -d build/web`.
+- Web: con las plantillas de exportación instaladas, `sh herramientas/web.sh`. Para probarlo: `python3 -m http.server -d build/web`.
 
 ## Dónde está cada cosa
 

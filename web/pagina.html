@@ -32,6 +32,7 @@ html,body{margin:0;height:100%;background:#10278a;color:#fff;overflow:hidden;tou
 <h2 id="ct"></h2><p id="cp"></p><textarea id="codigo" aria-labelledby="ct" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
 <div><button type="button" id="cerrar">Cerrar</button><button id="ok"></button></div></form></div>
 <script src="$GODOT_URL"></script>
+<script src="datos.js"></script>
 <script>
 {
 const $ = id => document.getElementById(id);
@@ -67,9 +68,21 @@ for (const t of ['keydown', 'keyup', 'paste']) $('cuadro').addEventListener(t, e
 const falla = e => { console.error(e); dice.textContent = 'No se pudo abrir el juego: ' + (e && e.message || e); };
 const falta = Engine.getMissingFeatures({ threads: $GODOT_THREADS_ENABLED });
 if (falta.length) falla('a este navegador le falta ' + falta.join(', '));
-else new Engine($GODOT_CONFIG).startGame({
-	onProgress: (a, b) => { if (b > 0) { barra.style.width = 100 * a / b + '%'; dice.textContent = a < b ? `Cargando ${Math.round(100 * a / b)}%` : 'Preparando la cancha…'; } }
-}).then(() => $('carga').remove(), falla);
+else {
+	const motor = new Engine($GODOT_CONFIG);
+	const opciones = { onProgress: (a, b) => { if (b > 0) { barra.style.width = 100 * a / b + '%'; dice.textContent = a < b ? `Cargando ${Math.round(100 * a / b)}%` : 'Preparando la cancha…'; } } };
+	const listo = () => $('carga').remove();
+	// Algunos servidores no entregan archivos .pck: herramientas/web.sh los guarda en datos.js.
+	if (window.ZURDAZO_DATOS) {
+		const b = atob(window.ZURDAZO_DATOS), u = new Uint8Array(b.length);
+		for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
+		delete window.ZURDAZO_DATOS;
+		// startGame acepta sólo una dirección, así que hago sus mismos pasos a mano.
+		opciones.args = ['--main-pack', 'index.pck'];
+		motor.config.update(opciones);
+		Promise.all([motor.init('index'), motor.preloadFile(u.buffer, 'index.pck')]).then(() => motor.start(opciones)).then(listo, falla);
+	} else motor.startGame(opciones).then(listo, falla);
+}
 }
 </script>
 </body>
