@@ -1,5 +1,7 @@
 # Zurdazo
 
+**[Jugar](https://ilancueto.github.io/zurdazo/)** en el teléfono o en la computadora, sin instalar nada.
+
 Juego de fútbol 3D: dibujás el tiro, el pase (al pie o al espacio), la volea o la gambeta con el dedo. Tiene dos modos: **Carrera**, con 400 equipos en 18 países, ascensos, copas y Mundial, y **El Camino**, la historia de tu jugador en 30 niveles con tres estrellas cada uno: elegís quién sos y de dónde, te ven en el potrero, te prueba un club, firmás, debutás y terminás en la selección. Después de cada gol sale la tapa del diario. La carrera empieza con una prueba de jugadores, y según el puntaje te ofrecen contrato tres clubes. Cada club tiene su estadio y su escudo. Si el arquero contrario da rebote, la jugada sigue; si sale a achicar, se la picás. En Ajustes hay una opción a prueba, apagada de entrada, para atajar vos cuando llega el rival (`Partida.ataja()`). Si errás, rebobinás la jugada hasta antes de patear: 3 por partido (5 con la mejora Cinta larga), sin límite en El Camino. Todo es gratis: en la tienda, "Conseguir" quiere decir que ya es tuyo. Sin compras, publicidad, energía, cuentas ni servidor.
 
 Hecho en Godot 4.8 con GDScript. Texturas, estadios, escudos y sonidos salen de los scripts de `herramientas/`. Lo que viene de afuera es libre:
@@ -12,7 +14,7 @@ Hecho en Godot 4.8 con GDScript. Texturas, estadios, escudos y sonidos salen de 
 ## Abrirlo y exportarlo
 
 - Editor: abrí `project.godot` con Godot 4.8.
-- Web: con las plantillas de exportación instaladas, `sh herramientas/web.sh`. Para probarlo: `python3 -m http.server -d build/web`.
+- Web: con las plantillas de exportación instaladas, `sh herramientas/web.sh`. Para probarlo: `python3 -m http.server -d build/web`. Para actualizar la versión en línea: `sh herramientas/subir_web.sh`.
 
 ## Dónde está cada cosa
 
@@ -44,7 +46,9 @@ Nombres de los clubes: [openfootball](https://github.com/openfootball) (dominio 
 
 ## Licencias
 
-Tipografías Anton y Barlow, bajo SIL Open Font License (`arte/OFL-*.txt`). Godot Engine, licencia MIT.
+El código y el arte propio: [MIT](LICENSE). No incluye lo que sigue, que conserva su licencia, ni las grabaciones del relator (`sonido/relator/`), que son la voz de una persona y sólo se pueden usar como parte de este juego.
+
+Mallas, movimientos, símbolos de los escudos y sonidos: con la licencia y la autoría que se citan en este archivo. Tipografías Anton y Barlow, bajo SIL Open Font License (`arte/OFL-*.txt`). Godot Engine, licencia MIT.
 
 ## Sonido
 
