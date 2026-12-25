@@ -9,7 +9,7 @@ func paises() -> void:
 	m.sin_modelo()
 	var c: VBoxContainer = m.hoja("Equipos", Callable(), "mundo")
 	c.add_child(Kit.parrafo("%d equipos, cada uno con su estadio. Tocá uno para verlo desde el aire o cambiarle los colores." % Equipos.cuantos(), 27, Color.WHITE))
-	c.add_child(Kit.boton("Cargar mis imágenes de escudos", _pedir_imagenes.bind(-1, ir.bind(paises)), "claro", 27))
+	c.add_child(Kit.boton("Poner escudos con mis imágenes", _pedir_imagenes.bind(-1, ir.bind(paises)), "claro", 27))
 	var g := Kit.grilla(2, 12)
 	for pais: String in Equipos.paises():
 		var ligas := Equipos.ligas_de(pais)
@@ -46,11 +46,57 @@ func liga() -> void:
 		c.add_child(tabs)
 	var ids: Array = Partida.c.ligas[_liga].duplicate() if Partida.hay_carrera() and _liga != "sel" else Equipos.de_liga(_liga).duplicate()
 	ids.sort_custom(func(a, b): return Partida.club_libre(a).nombre.naturalnocasecmp_to(Partida.club_libre(b).nombre) < 0)
+	c.add_child(Kit.boton("Poner escudos con mis imágenes", _pedir_imagenes.bind(-1, ir.bind(liga)), "claro", 27))
+	c.add_child(_tocar_clubes(ids, func(id): ir(club.bind(id, liga))))
+
+
+func _tocar_clubes(ids: Array, cb: Callable) -> Control:
 	var g := Kit.grilla(3, 12)
 	for id: int in ids:
 		var x := Partida.club_libre(id)
-		g.add_child(Kit.crece(Kit.tocable(x.nombre, Kit.colm(6, [Kit.escudo(x, 96), Kit.medio(Kit.renglon(x.nombre, 24, Kit.TINTA, true))]), ir.bind(club.bind(id, liga)), "claro", 190)))
-	c.add_child(g)
+		g.add_child(Kit.crece(Kit.tocable(x.nombre, Kit.colm(6, [Kit.escudo(x, 96), Kit.medio(Kit.renglon(x.nombre, 24, Kit.TINTA, true))]), cb.bind(id), "claro", 190)))
+	return g
+
+
+var _sueltas := [] ## imágenes que no se supo de quién son
+
+
+## Una por una: se ve la imagen y se toca de qué club es.
+func asignar(listo: Callable) -> void:
+	if _sueltas.is_empty():
+		listo.call()
+		return
+	m.sin_modelo()
+	if _liga == "":
+		_liga = Partida.club().liga if Partida.hay_carrera() else Equipos.ligas_de("Argentina")[0].id
+	var sigue := ir.bind(asignar.bind(listo))
+	var c: VBoxContainer = m.hoja("¿De quién es?", func():
+		_sueltas.clear()
+		listo.call())
+	var foto := TextureRect.new()
+	foto.texture = ImageTexture.create_from_image(_sueltas[0])
+	foto.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	foto.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	foto.custom_minimum_size = Vector2(170, 170)
+	c.add_child(Kit.fila(18, [foto, Kit.crece(Kit.colm(8, [
+		Kit.parrafo("Tocá el club de este escudo." + (" Quedan %d." % _sueltas.size() if _sueltas.size() > 1 else ""), 28, Color.WHITE),
+		Kit.boton("Saltear", func():
+			_sueltas.pop_front()
+			sigue.call(), "hondo", 26)]))]))
+	var ligas: Array = Equipos.paises().reduce(func(a, p): return a + Equipos.ligas_de(p), []) + [Equipos.liga("sel")]
+	var nombres: Array = ligas.map(func(l): return l.nombre if l.id == "sel" else "%s, %s" % [l.pais, l.nombre])
+	var cual: int = maxi(0, ligas.find_custom(func(l): return l.id == _liga))
+	var p := Kit.panel(Kit.BLANCO, 18, 10)
+	p.add_child(Kit.fila(10, flechas(nombres, cual, func(i):
+		_liga = ligas[i].id
+		sigue.call(), 420.0)))
+	c.add_child(p)
+	var ids: Array = Equipos.de_liga(_liga).duplicate()
+	ids.sort_custom(func(a, b): return Partida.club_libre(a).nombre.naturalnocasecmp_to(Partida.club_libre(b).nombre) < 0)
+	c.add_child(_tocar_clubes(ids, func(id):
+		Escudos.poner(id, _sueltas.pop_front())
+		Partida.guardar()
+		sigue.call()))
 
 
 func club(id: int, volver: Callable) -> void:
@@ -62,7 +108,7 @@ func club(id: int, volver: Callable) -> void:
 	var p := Kit.panel(Kit.NUBE, 18, 16)
 	p.add_child(Kit.col(4, [renglon_dato("Estadio", x.estadio), renglon_dato("Ciudad", x.ciudad), renglon_dato("Capacidad", "%d.000" % x.cabe), renglon_dato("Fuerza", str(x.fuerza))]))
 	c.add_child(p)
-	m.pie([Kit.fila(12, [Kit.boton_icono("volver", ir.bind(volver), "nube", 100), Kit.crece(Kit.boton("Editar club", ir.bind(editar.bind(id, volver)), "azul", 32))])])
+	m.pie([Kit.fila(12, [Kit.boton_icono("volver", ir.bind(volver), "nube", 100), Kit.crece(Kit.boton("Poner escudo", _pedir_imagenes.bind(id, ir.bind(club.bind(id, volver))), "nube", 30)), Kit.crece(Kit.boton("Editar club", ir.bind(editar.bind(id, volver)), "azul", 30))])])
 
 
 func simbolos(id: int, volver: Callable) -> void:
@@ -87,15 +133,22 @@ var _al_llegar: JavaScriptObject
 func _pedir_imagenes(id: int, listo: Callable) -> void:
 	var van := [0, []]
 	var llega := func(archivo: String, bytes: PackedByteArray):
-		var de := id if id >= 0 else Escudos.equipo_del_archivo(archivo, Partida.d.clubes)
-		if de >= 0 and Escudos.poner(de, Escudos.imagen(bytes)):
+		var de := id if id >= 0 else Escudos.equipo_del_archivo(archivo, Partida.d.clubes, Equipos.de_liga(_liga) if _liga != "" else [])
+		var img := Escudos.imagen(bytes)
+		if de >= 0 and Escudos.poner(de, img):
 			van[0] += 1
+		elif de < 0 and img:
+			_sueltas.append(img)
 		else:
 			van[1].append(archivo)
 	var fin := func() -> String:
 		Partida.guardar()
-		listo.call()
 		var t: String = "Listo: %d %s." % [van[0], "escudo puesto" if van[0] == 1 else "escudos puestos"]
+		if _sueltas.size():
+			t += " Hay %d que no sé de qué club %s: cerrá esto y tocá de quién %s." % ([1, "es", "es"] if _sueltas.size() == 1 else [_sueltas.size(), "son", "es cada uno"])
+			ir(asignar.bind(listo))
+		else:
+			listo.call()
 		if van[1].size():
 			t += " No pude usar: " + ", ".join(van[1].slice(0, 6)) + (" y %d más." % (van[1].size() - 6) if van[1].size() > 6 else ".")
 		van[0] = 0
@@ -104,7 +157,12 @@ func _pedir_imagenes(id: int, listo: Callable) -> void:
 	if OS.has_feature("web"):
 		_al_llegar = JavaScriptBridge.create_callback(func(a):
 			if str(a[0]) == "":
-				JavaScriptBridge.get_interface("window").zurdazoDice(fin.call())
+				var bien: bool = id >= 0 and van[0] > 0
+				var t: String = fin.call()
+				if bien: # uno solo y salió: a verlo
+					JavaScriptBridge.get_interface("window").zurdazoCargado(true)
+				else:
+					JavaScriptBridge.get_interface("window").zurdazoDice(t)
 			else:
 				llega.call(str(a[0]), Marshalls.base64_to_raw(str(a[1]))))
 		JavaScriptBridge.get_interface("window").zurdazoImagenes(id < 0, Partida.club_libre(maxi(id, 0)).nombre, _al_llegar)

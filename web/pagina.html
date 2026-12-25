@@ -24,6 +24,10 @@ html,body{margin:0;height:100%;background:#10278a;color:#fff;overflow:hidden;tou
 #cuadro button{flex:1;min-height:48px;border:0;border-radius:12px;font:700 17px system-ui,sans-serif;background:#ff4b3e;color:#fff}
 #cuadro button[type=button]{background:#fff;color:#101a3c}
 #cuadro :focus-visible{outline:3px solid #1437c9;outline-offset:2px}
+#elegir{position:relative;display:block;padding:14px;border-radius:12px;background:#1f47e6;color:#fff;font-weight:700;text-align:center;cursor:pointer;overflow:hidden}
+#elegir[hidden]{display:none}
+#elegir:focus-within{outline:3px solid #ffd12e;outline-offset:2px}
+#fotos{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:0}
 </style>
 </head>
 <body>
@@ -31,7 +35,7 @@ html,body{margin:0;height:100%;background:#10278a;color:#fff;overflow:hidden;tou
 <div id="carga"><b>ZURDAZO</b><div id="barra"><i></i></div><p id="dice" role="status">Cargando…</p></div>
 <div id="cuadro" hidden role="dialog" aria-modal="true" aria-labelledby="ct"><form>
 <h2 id="ct"></h2><p id="cp"></p><textarea id="codigo" aria-labelledby="ct" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
-<input type="file" id="fotos" accept="image/*" aria-labelledby="ct" hidden>
+<label id="elegir" hidden>Elegir imágenes<input type="file" id="fotos" accept="image/*" aria-labelledby="ct"></label>
 <div><button type="button" id="cerrar">Cerrar</button><button id="ok"></button></div></form></div>
 <script src="$GODOT_URL"></script>
 <script src="datos.js"></script>
@@ -45,7 +49,7 @@ let modo = '', alCargar = null;
 const cerrar = () => { $('cuadro').hidden = true; $('canvas').focus(); };
 window.zurdazoCuadro = (m, texto, cb) => {
 	modo = m; alCargar = cb;
-	$('codigo').hidden = $('ok').hidden = false; $('fotos').hidden = true;
+	$('codigo').hidden = $('ok').hidden = false; $('elegir').hidden = true;
 	const copiar = m === 'copiar';
 	$('ct').textContent = copiar ? 'Tu código' : 'Cargar una partida';
 	$('cp').textContent = copiar ? 'Guardalo donde quieras. Tiene toda tu carrera.' : 'Pegá el código. Reemplaza la partida de este dispositivo.';
@@ -56,10 +60,11 @@ window.zurdazoCuadro = (m, texto, cb) => {
 // Imágenes para los escudos: se achican acá y no salen del dispositivo.
 window.zurdazoImagenes = (varias, club, cb) => {
 	alCargar = cb;
-	$('codigo').hidden = $('ok').hidden = true; $('fotos').hidden = false;
+	$('codigo').hidden = $('ok').hidden = true; $('elegir').hidden = false;
 	$('fotos').multiple = varias; $('fotos').value = '';
+	$('elegir').firstChild.textContent = varias ? 'Elegir imágenes' : 'Elegir imagen';
 	$('ct').textContent = varias ? 'Tus escudos' : 'Escudo de ' + club;
-	$('cp').textContent = varias ? 'Elegí las imágenes. El nombre de cada archivo tiene que ser el del equipo, por ejemplo river-plate.png.' : 'Elegí una imagen, mejor con fondo transparente. Queda sólo en este dispositivo.';
+	$('cp').textContent = varias ? 'Elegí todas las que quieras. Las que tengan el nombre del equipo se ponen solas; de las otras te pregunto de quién son. Quedan sólo en este dispositivo.' : 'Elegí una imagen, mejor con fondo transparente. Queda sólo en este dispositivo.';
 	$('cuadro').hidden = false; $('fotos').focus();
 };
 window.zurdazoDice = t => $('cp').textContent = t;
@@ -88,7 +93,7 @@ $('cerrar').onclick = cerrar;
 $('cuadro').querySelector('form').onsubmit = async e => {
 	e.preventDefault();
 	const c = $('codigo');
-	if (!$('fotos').hidden) return;
+	if (!$('elegir').hidden) return;
 	if (modo === 'copiar') {
 		c.select();
 		let ok = false;

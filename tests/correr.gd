@@ -489,6 +489,18 @@ func _escudos() -> void:
 	DirAccess.remove_absolute("user://escudo.json")
 	for x: Array in [["River-Plate.png", 0], ["atletico tucuman.webp", Equipos.buscar("Atlético Tucumán")], ["cualquiera.png", -1], [".png", -1]]:
 		ok(Escudos.equipo_del_archivo(x[0], q.d.clubes) == x[1], "archivo " + x[0])
+	# Nombres como los que vienen de internet.
+	for x: Array in [["Escudo_del_Club_Atlético_River_Plate.svg.png", "River Plate"], ["escudo-boca-juniors-logo.png", "Boca Juniors"], ["1200px-Racing_Club_logo_(2014).png", "Racing Club"], ["Club-Atletico-Independiente.png", "Independiente"], ["newells-old-boys.png", "Newell's Old Boys"], ["logo independiente rivadavia.webp", "Independiente Rivadavia"]]:
+		var va := Escudos.equipo_del_archivo(x[0], q.d.clubes)
+		ok(va == Equipos.buscar(x[1]), "%s es %s, no %s" % [x[0], x[1], q.d.clubes[va].nombre if va >= 0 else "nadie"])
+	ok(Escudos.equipo_del_archivo("boca.png", q.d.clubes, Equipos.de_liga(q.d.clubes[Equipos.buscar("Boca Juniors")].liga)) == Equipos.buscar("Boca Juniors"), "boca en su liga")
+	ok(Escudos.equipo_del_archivo("IMG_1234.png", q.d.clubes) == -1 and Escudos.equipo_del_archivo("escudo.png", q.d.clubes) == -1, "no inventa")
+	var mal := []
+	for i in Equipos.cuantos():
+		var va := Escudos.equipo_del_archivo("escudo-%s-logo.png" % Equipos.original(i).nombre, q.d.clubes)
+		if va >= 0 and va != i and Equipos.original(va).nombre != Equipos.original(i).nombre:
+			mal.append([Equipos.original(i).nombre, Equipos.original(va).nombre])
+	ok(mal.is_empty(), "cada nombre va a su equipo: %s" % str(mal.slice(0, 8)))
 	# Una imagen propia, en un equipo que no existe para no pisar nada.
 	var img := Image.create(60, 30, false, Image.FORMAT_RGBA8)
 	img.fill_rect(Rect2i(10, 5, 40, 20), Color.RED)

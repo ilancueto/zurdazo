@@ -188,8 +188,52 @@ static func imagen(bytes: PackedByteArray) -> Image:
 	return null
 
 
-## "river-plate.png" es River Plate: compara sin acentos, espacios ni mayúsculas. -1 si no hay ninguno.
-static func equipo_del_archivo(archivo: String, clubes: Array) -> int:
+const DE_MAS := ["escudo", "escudos", "logo", "logotipo", "crest", "badge", "png", "svg", "jpg", "webp", "oficial", "official", "hd", "vector", "club", "fc", "cf", "ca", "sc", "ac", "cd", "de", "del", "la", "el", "los", "las", "y", "e", "do", "da", "the", "of", "futbol", "football", "soccer"]
+
+
+## Las palabras que importan de un nombre: sin acentos, sin "escudo", "logo" ni "club", y sin números sueltos.
+static func _palabras(t: String) -> Array:
+	var junto := ""
+	for l in t.to_lower().replace("'", "").replace("’", ""):
+		var s := llano(l)
+		junto += s if s != "" else " "
+	return Array(junto.split(" ", false)).filter(func(p): return p not in DE_MAS and not p.trim_suffix("px").is_valid_int())
+
+
+## "river-plate.png", "Escudo_del_Club_Atletico_River_Plate.svg.png" o "river.png" son River Plate.
+## `cerca`: equipos de la liga que se está mirando; desempatan. -1 si no hay ninguno o si no queda claro.
+static func equipo_del_archivo(archivo: String, clubes: Array, cerca := []) -> int:
+	var exacto := _exacto(archivo, clubes)
+	if exacto >= 0:
+		return exacto
+	var tiene := _palabras(archivo.get_file().get_basename())
+	if tiene.is_empty():
+		return -1
+	var mejor := []
+	var puntos := 0
+	for i in clubes.size():
+		var suma := 0
+		for nombre: String in [clubes[i].nombre, Equipos.original(i).nombre]:
+			var pide := _palabras(nombre)
+			if pide.size() and pide.all(func(p): return p in tiene):
+				suma = maxi(suma, "".join(pide).length())
+		if suma > puntos:
+			puntos = suma
+			mejor = []
+		if suma > 0 and suma == puntos:
+			mejor.append(i)
+	if mejor.is_empty(): # el archivo dice menos que el nombre: "boca"
+		for i in clubes.size():
+			var pide := _palabras(clubes[i].nombre) + _palabras(Equipos.original(i).nombre)
+			if tiene.all(func(p): return p in pide):
+				mejor.append(i)
+	var propios := mejor.filter(func(i): return i in cerca)
+	if propios.size() == 1:
+		return propios[0]
+	return mejor[0] if mejor.size() == 1 else -1
+
+
+static func _exacto(archivo: String, clubes: Array) -> int:
 	var busca := llano(archivo.get_file().get_basename())
 	if busca == "":
 		return -1
