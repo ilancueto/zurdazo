@@ -4,8 +4,9 @@ class_name Jugada
 const IMPULSO := 0.45 ## segundos de carrera antes de tocar la pelota
 
 
-static func velocidad_tiro(potencia: float, at: Dictionary) -> float:
-	return lerpf(15.0, 25.0 + 0.085 * at.potencia, potencia)
+## De lejos nadie la acaricia: el piso de velocidad sube con la distancia, para que ningún remate quede flotando.
+static func velocidad_tiro(potencia: float, at: Dictionary, largo := 16.0) -> float:
+	return lerpf(lerpf(17.0, 23.5, clampf((largo - 12.0) / 12.0, 0.0, 1.0)), 26.0 + 0.1 * at.potencia, potencia)
 
 
 ## Arma el tiro que quiso el trazo, todavía sin errores de ejecución.
@@ -19,12 +20,13 @@ static func lanzar(pelota: Vector3, destino: Vector3, trazo: Dictionary, at: Dic
 	# Suave: con la cara interna, algo de giro hacia atrás. Fuerte y con comba: también cae.
 	var atras := lerpf(24.0, 4.0, smoothstep(0.2, 0.7, potencia)) - 34.0 * absf(curva) * smoothstep(0.3, 0.8, potencia)
 	var giro := Vector3.UP * curva * lerpf(34.0, 82.0, at.efecto / 99.0) + derecha * atras
-	return Vuelo.Bola.new(pelota, Vuelo.apuntar(pelota, destino, velocidad_tiro(potencia, at), giro), giro)
+	return Vuelo.Bola.new(pelota, Vuelo.apuntar(pelota, destino, velocidad_tiro(potencia, at, pelota.distance_to(destino)), giro), giro)
 
 
 ## Remate. `rivales`: Array de {pos: Vector3, salta: bool}.
 static func remate(pelota: Vector3, destino: Vector3, trazo: Dictionary, at: Dictionary, arquero: Dictionary, base: Vector3, rivales: Array, azar: RandomNumberGenerator) -> Dictionary:
-	var dedo := lerpf(0.26, 0.03, clampf(at.precision / 95.0, 0.0, 1.0)) * (0.45 + 0.75 * float(trazo.potencia))
+	# El pie falla en ángulo: el mismo error se abre más cuanto más lejos y más fuerte.
+	var dedo := lerpf(0.52, 0.09, clampf(at.precision / 95.0, 0.0, 1.0)) * (0.35 + 0.8 * float(trazo.potencia)) * clampf(pelota.distance_to(destino) / 16.0, 0.7, 2.0)
 	var hacia := destino + Vector3(azar.randfn(0, dedo), azar.randfn(0, dedo * 0.6), 0)
 	hacia.y = maxf(Vuelo.RADIO, hacia.y)
 	var b := lanzar(pelota, hacia, trazo, at)
@@ -58,8 +60,13 @@ static func _plan(out: Dictionary, b: Vuelo.Bola, t: float, arquero: Dictionary,
 	var recto := _cruce(liso, base.z)
 	var plan := Arquero.responder(arquero, base, real[0], recto[0] if not recto.is_empty() else real[0], real[1], azar)
 	out.mano = plan.mano
+	out.paso = plan.paso
+	out.t_reaccion = t + plan.reaccion
+	out.t_salto = t + plan.t_salto
 	out.t_mano = t + real[1]
 	out.cruce = real[0]
+	# Muy afuera: el arquero la deja ir.
+	out.sigue = not plan.ataja and (absf(real[0].x) > 4.5 or real[0].y > 3.2)
 	return plan
 
 
@@ -69,7 +76,7 @@ static func _volar(b: Vuelo.Bola, arquero: Dictionary, base: Vector3, rivales: A
 	var malla := PackedVector3Array([Vector3.ZERO])
 	var out := {
 		resultado = "", palo = -1.0, red = -1.0, rapidez = b.v.length(),
-		mano = Vector3(base.x, 1.05, base.z), t_mano = 99.0, atajo = false, agarra = false,
+		mano = Vector3(base.x, 1.05, base.z), t_mano = 99.0, paso = base, t_reaccion = 99.0, t_salto = 99.0, sigue = false, atajo = false, agarra = false,
 		bloqueo = -1, t_bloqueo = -1.0, t_final = 0.0, cruce = Vector3.ZERO, piques = [],
 	}
 	var plan := _plan(out, b, 0.0, arquero, base, azar)
@@ -94,7 +101,9 @@ static func _volar(b: Vuelo.Bola, arquero: Dictionary, base: Vector3, rivales: A
 			for j in rivales.size():
 				var r: Dictionary = rivales[j]
 				var salta: float = salto(t) if r.get("barrera", false) else 0.0
-				if Vuelo.cuerpo(b, r.pos + Vector3(0, salta, 0), 1.78):
+				# El que no está en la barrera estira la pierna: tapa más ancho por abajo, si le da el tiempo.
+				var pierna: float = 0.0 if r.get("barrera", false) or b.p.y > 0.8 else clampf((t - 0.12) * 1.5, 0.0, 0.5)
+				if Vuelo.cuerpo(b, r.pos + Vector3(0, salta, 0), 1.78, 0.0, 0.24 + pierna):
 					out.bloqueo = j
 					out.t_bloqueo = t
 					b.baila = 0.0
@@ -177,10 +186,11 @@ static func pase(pelota: Vector3, destino: Vector3, trazo: Dictionary, at: Dicti
 	var alto := es_alto(largo, trazo.potencia)
 	var derecha := dir.cross(Vector3.UP)
 	var giro := Vector3.UP * float(trazo.curva) * 80.0 + derecha * (30.0 if alto else 0.0)
-	var alza := 0.68 if alto else 0.0
-	var llega: float = lerpf(3.0, 6.0 + 0.03 * at.pase, trazo.potencia)
+	var alza := lerpf(0.74, 0.44, clampf((largo - 11.0) / 20.0, 0.0, 1.0)) if alto else 0.0
+	# Al pie y a buena velocidad: llega todavía a 25-50 km/h.
+	var llega: float = lerpf(7.0, 11.0 + 0.04 * at.pase, trazo.potencia)
 	# Tiro de prueba: corrige rumbo y fuerza hasta llegar justo.
-	var rapidez := sqrt(largo * G_PASE) if alto else sqrt(llega * llega + 2.0 * 2.2 * largo)
+	var rapidez := sqrt(largo * G_PASE / sin(2.0 * alza)) if alto else sqrt(llega * llega + 2.0 * 2.2 * largo)
 	var desvio := 0.0
 	var b: Vuelo.Bola
 	var pasos := 0
@@ -209,9 +219,9 @@ static func pase(pelota: Vector3, destino: Vector3, trazo: Dictionary, at: Dicti
 		var u := (b.p - pelota).dot(dir) / largo
 		if b.p.y < 1.95:
 			for j in rivales.size():
-				var puede := 0.42 + minf(1.15, 3.4 * maxf(0.0, b.t - reaccion))
+				var puede := llega_rival(b.t, reaccion)
 				var q: Vector3 = rivales[j].pos
-				if Vector2(q.x - b.p.x, q.z - b.p.z).length() < puede and u > 0.06 and u < 0.97:
+				if Vector2(q.x - b.p.x, q.z - b.p.z).length() < puede and u > 0.06 and u < 0.93:
 					corta = j
 					break
 		if corta >= 0:
@@ -220,6 +230,16 @@ static func pase(pelota: Vector3, destino: Vector3, trazo: Dictionary, at: Dicti
 
 
 const G_PASE := 11.5
+
+
+static func reaccion_rival(dificultad: float) -> float:
+	return lerpf(0.38, 0.18, dificultad)
+
+
+## Cuánto cubre un rival a los `t` segundos: la pierna, y después de reaccionar arranca a correr hacia el cruce.
+static func llega_rival(t: float, reaccion: float, tope := 2.6) -> float:
+	var s := maxf(0.0, t - reaccion)
+	return 0.7 + minf(tope, 4.0 * s * s if s < 0.7 else 1.96 + 5.6 * (s - 0.7))
 
 
 static func _pelota_pase(pelota: Vector3, dir: Vector3, desvio: float, alza: float, rapidez: float, giro: Vector3) -> Vuelo.Bola:
@@ -241,7 +261,8 @@ static func conducir(pelota: Vector3, destino: Vector3, at: Dictionary, rivales:
 	var giros := PackedVector4Array()
 	var q := Quaternion.IDENTITY
 	var corta := -1
-	var margen := lerpf(1.25, 0.62, clampf(at.gambeta / 99.0, 0.0, 1.0))
+	var gambeta := clampf(at.gambeta / 99.0, 0.0, 1.0)
+	var margen := lerpf(1.15, 0.6, gambeta)
 	for i in pasos + 1:
 		var u := float(i) / pasos
 		# Arranca y frena suave.
@@ -259,11 +280,17 @@ static func conducir(pelota: Vector3, destino: Vector3, at: Dictionary, rivales:
 		giros.append(_v4(q))
 		for j in rivales.size():
 			var r: Vector3 = rivales[j].pos
-			if Vector2(r.x - p.x, r.z - p.z).length() < margen:
+			if Vector2(r.x - p.x, r.z - p.z).length() < margen + minf(lerpf(1.0, 0.35, gambeta), 1.6 * pow(maxf(0.0, i * Vuelo.PASO - 0.4), 2.0)):
 				corta = j
 		if corta >= 0:
 			break
 	return {camino = camino, giros = giros, corredor = corredor, toques = toques, corta = corta, t_final = (camino.size() - 1) * Vuelo.PASO, resultado = "conduce" if corta < 0 else "robada"}
+
+
+## El primer toque: después de recibir o de correr, la pelota queda adelante, hacia el arco, lista para pegarle.
+static func primer_toque(p: Vector3) -> Vector3:
+	var q := Vector3(p.x, 0, p.z)
+	return q.move_toward(Vector3.ZERO, clampf(q.length() - 7.0, 0.0, 1.5)) + Vector3(0, Vuelo.RADIO, 0)
 
 
 static func alcance_conduccion(at: Dictionary) -> float:
@@ -280,9 +307,7 @@ static func situacion(tipo: String, dificultad: float, azar: RandomNumberGenerat
 			s.sale = 0.15
 			# Se juega a un lado: a veces adivina, a veces no.
 			var a: Dictionary = s.arquero
-			a.reaccion = lerpf(0.24, 0.12, dificultad)
-			a.lectura = 1.0
-			a.error = lerpf(1.9, 1.2, dificultad)
+			a.adivina = lerpf(0.36, 0.62, dificultad)
 		"libre":
 			var x := azar.randf_range(-11, 11)
 			s.pelota = Vector3(x, Vuelo.RADIO, azar.randf_range(18, 25))

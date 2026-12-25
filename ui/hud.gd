@@ -11,6 +11,8 @@ var _puntos := Puntos.new()
 var _pista := Label.new()
 var _cinta := Control.new() ## la banda que cruza la pantalla con goles y relatos
 var _pausa: Control
+var _otra: Control ## los botones de rebobinar o seguir
+var _vhs := ColorRect.new()
 var _anim: Tween
 
 
@@ -53,11 +55,28 @@ func _ready() -> void:
 		_pista.grow_vertical = GROW_DIRECTION_END
 		_pista.offset_top = 170
 	_pista.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_vhs.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_vhs.mouse_filter = MOUSE_FILTER_IGNORE
+	_vhs.visible = false
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://escena/sombreado/rebobina.gdshader")
+	_vhs.material = m
+	add_child(_vhs)
+	move_child(_vhs, 0)
+	var flechas := Kit.icono("rebobina", 190, Color.WHITE)
+	flechas.set_anchors_and_offsets_preset(PRESET_CENTER)
+	flechas.offset_left = -95
+	flechas.offset_right = 95
+	flechas.offset_top = -95
+	flechas.offset_bottom = 95
+	_vhs.add_child(flechas)
 	_cinta.mouse_filter = MOUSE_FILTER_IGNORE
 	_cinta.visible = false
 	add_child(_cinta)
 	juego.pista.connect(func(t): _pista.text = t)
 	juego.aviso.connect(_aviso)
+	juego.fallada.connect(_ofrecer)
+	juego.rebobinando.connect(func(si): _vhs.visible = si)
 	partido.cambio.connect(actualizar)
 	partido.relato.connect(_contar)
 	actualizar()
@@ -198,6 +217,40 @@ func _club_mio() -> Dictionary:
 	if partido.modo == "carrera":
 		return Partida.club(partido.prox.mio)
 	return Partida.club() if Partida.hay_carrera() else Camino.capitulo(Partida.siguiente_nivel()).club
+
+
+## Erraste: volver al momento antes de patear, o seguir.
+func _ofrecer(_resultado: String) -> void:
+	_cerrar_oferta()
+	var n := juego.rebobinadas
+	var dice := Kit.col(-4, [Kit.titulo("Rebobinar", 50)])
+	if n > 0:
+		dice.add_child(Kit.texto("Te queda una" if n == 1 else "Te quedan %d" % n, 27, Kit.TINTA, true))
+	dice.size_flags_vertical = SIZE_SHRINK_CENTER
+	var fila := Kit.fila(20, [Kit.icono("rebobina", 58), dice])
+	fila.alignment = BoxContainer.ALIGNMENT_CENTER
+	var vuelve := Kit.tocable("Rebobinar", fila, func():
+		_cerrar_oferta()
+		juego.rebobinar(), "fuerte", 128)
+	var sigue := Kit.boton("Dejarla así", func():
+		_cerrar_oferta()
+		juego.seguir(), "claro", 34)
+	sigue.set_meta("clave", "Dejarla así")
+	_otra = Kit.col(14, [vuelve, sigue])
+	_otra.custom_minimum_size.x = 440
+	add_child(_otra)
+	_otra.set_anchors_and_offsets_preset(PRESET_CENTER_BOTTOM)
+	_otra.grow_horizontal = GROW_DIRECTION_BOTH
+	_otra.grow_vertical = GROW_DIRECTION_BEGIN
+	_otra.offset_bottom = -64
+	_otra.modulate.a = 0.0
+	create_tween().tween_property(_otra, "modulate:a", 1.0, 0.18)
+
+
+func _cerrar_oferta() -> void:
+	if _otra:
+		_otra.queue_free()
+		_otra = null
 
 
 func _pausar() -> void:

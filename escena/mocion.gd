@@ -26,7 +26,8 @@ func _cuadro(t: float, ciclo: bool) -> Vector3:
 	var f := t * fps + cero
 	if ciclo:
 		f = fposmod(f, n)
-		return Vector3(int(f), (int(f) + 1) % n, f - int(f))
+		# Con un tiempo apenas negativo, fposmod redondea a n justo.
+		return Vector3(int(f) % n, (int(f) + 1) % n, f - int(f))
 	f = clampf(f, 0.0, n - 1.001)
 	return Vector3(int(f), int(f) + 1, f - int(f))
 

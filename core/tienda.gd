@@ -34,7 +34,7 @@ const COSAS := {
 	f_senala = {rubro = "festejos", nombre = "Para vos", texto = "Señala a la platea", pose = "senala"},
 	# Mejoras: se prenden y se apagan.
 	m_ojo = {rubro = "mejoras", nombre = "Ojo de águila", texto = "Muestra el recorrido del tiro mientras lo dibujás"},
-	m_revancha = {rubro = "mejoras", nombre = "Revancha", texto = "Una vez por partido, repetís una chance fallada"},
+	m_revancha = {rubro = "mejoras", nombre = "Cinta larga", texto = "Dos rebobinadas más en cada partido"},
 	m_pulmon = {rubro = "mejoras", nombre = "Pulmón extra", texto = "Una chance más por partido"},
 	m_capitan = {rubro = "mejoras", nombre = "Capitán", texto = "Tus compañeros meten más goles"},
 	m_muralla = {rubro = "mejoras", nombre = "Muralla", texto = "Tu arquero recibe menos goles"},

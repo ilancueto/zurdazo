@@ -1,6 +1,6 @@
 # Zurdazo
 
-Juego de fútbol 3D: dibujás el tiro, el pase o la corrida con el dedo. Tiene dos modos: **Carrera**, con 400 equipos en 18 países, ascensos, copas y Mundial, y **El Camino**, 30 jugadas armadas a mano con tres estrellas cada una. La carrera empieza con una prueba de jugadores, y según el puntaje te ofrecen contrato tres clubes. Cada club tiene su estadio y su escudo. Todo es gratis: en la tienda, "Conseguir" quiere decir que ya es tuyo. Sin compras, publicidad, energía, cuentas ni servidor.
+Juego de fútbol 3D: dibujás el tiro, el pase o la corrida con el dedo. Tiene dos modos: **Carrera**, con 400 equipos en 18 países, ascensos, copas y Mundial, y **El Camino**, 30 jugadas armadas a mano con tres estrellas cada una. La carrera empieza con una prueba de jugadores, y según el puntaje te ofrecen contrato tres clubes. Cada club tiene su estadio y su escudo. Si errás, rebobinás la jugada hasta antes de patear: 3 por partido (5 con la mejora Cinta larga), sin límite en El Camino. Todo es gratis: en la tienda, "Conseguir" quiere decir que ya es tuyo. Sin compras, publicidad, energía, cuentas ni servidor.
 
 Hecho en Godot 4.8 con GDScript. Texturas, estadios, escudos y sonidos salen de los scripts de `herramientas/`. Lo que viene de afuera es libre:
 
@@ -33,6 +33,8 @@ Para ajustar la dificultad: `core/arquero.gd` (`nivel`), `core/partida.gd` (`dif
 - Reglas: `godot --headless --script res://tests/correr.gd`
 - Niveles de El Camino: `godot --headless --script res://tests/camino.gd` busca en cada uno un intento que gane las tres estrellas (agregá `-- 2` para probar un solo capítulo, de 0 a 4).
 - Un bot que juega temporadas enteras tocando la interfaz: `godot --headless --fixed-fps 60 res://tests/bot.tscn -- temporadas=3` (agregá `sinmejoras` para jugar sin ayudas). **Borra la partida guardada en esa computadora.**
+
+- Una jugada cuadro por cuadro en una hoja, para revisar animaciones: `godot --path . --fixed-fps 60 res://herramientas/peli.tscn -- salida.png atajada 4 lado`. `herramientas/tira.tscn` hace lo mismo con el arquero y el andar sueltos.
 
 ## De dónde sale cada dato
 

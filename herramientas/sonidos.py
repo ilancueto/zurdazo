@@ -26,3 +26,5 @@ k = t(.07); guardar("toque", np.sin(2*np.pi*620*k)*np.exp(-k*70), .4)
 k = t(.5); guardar("logro", sum(np.sin(2*np.pi*f*np.maximum(0, k-d))*np.exp(-np.maximum(0, k-d)*9)*(k > d) for f, d in [(523, 0), (659, .08), (784, .16), (1047, .24)]), .5)
 k = t(.13); guardar("pique", np.sin(2*np.pi*(150*k + 4*(1-np.exp(-k*60)))) * np.exp(-k*42) + banda(len(k), 700, 3200)*np.exp(-k*110)*.5, .55)
 k = t(.1); guardar("control", np.sin(2*np.pi*(170*k + 3*(1-np.exp(-k*70)))) * np.exp(-k*55) + banda(len(k), 1200, 4200)*np.exp(-k*130)*.35, .5)
+# Cinta que vuelve: siseo que se acelera y frena, con el lloro de los cabezales.
+k = t(1.1); u = k / 1.1; f = 380 + 900*np.sin(np.pi*u)**1.5; ph = 2*np.pi*np.cumsum(f)/R; guardar("rebobina", (.35*np.sin(ph + 2.2*np.sin(2*np.pi*23*k)) + .22*np.sin(2.01*ph) + .5*banda(len(k), 1500, 6500)*(.6 + .4*np.sin(2*np.pi*31*k))) * np.minimum(1, k/.05) * np.minimum(1, (1.1-k)/.18), .4)

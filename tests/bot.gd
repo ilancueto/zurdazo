@@ -183,6 +183,12 @@ func jugar() -> void:
 			clic(Vector2(360, 900), false)
 		visto["festejo" if j.estado == Juego.FESTEJO else "repeticion"] = true
 		return
+	if j.estado == Juego.DECIDE:
+		var va := "Rebobinar" if azar.randf() < 0.6 else "Dejarla así"
+		visto[va] = visto.get(va, 0) + 1
+		await tocar(va)
+		revisar(j.estado == (Juego.REBOBINA if va == "Rebobinar" else j.estado), "no arrancó a rebobinar")
+		return
 	if j.estado != Juego.ESPERA:
 		if j.acc.has("resultado"):
 			visto[j.acc.que + ":" + str(j.acc.resultado)] = visto.get(j.acc.que + ":" + str(j.acc.resultado), 0) + 1

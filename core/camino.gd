@@ -44,7 +44,7 @@ const NIVELES := [
 	[4, "El himno", "Se te cierra la garganta. A los cinco minutos te queda una.", "practica", [-9, 18], [], [[-5.4, 11.5]], 0.7, 0.83, ["comba", 0.6], ["lado", 1]],
 	[4, "Lluvia en octavos", "La pelota pesa el doble y nadie se anima de lejos. Con todo.", "practica", [4, 23], [], [], 0.7, 0.85, ["fuerte", 105], ["rincon", 0]],
 	[4, "Caño y gol", "Dos centrales, medio metro. Encarar también es jugar.", "mano", [0, 23], [], [[-1.4, 17], [1.9, 15]], 1.2, 0.78, ["corre", 1], ["lado", -1]],
-	[4, "Toda la cancha mira", "Cuartos de final, tiro libre de lejos.", "libre", [-5, 25], [], 5, 0.7, 0.88, ["fuerte", 95], ["angulo", 0]],
+	[4, "Toda la cancha mira", "Cuartos de final, tiro libre de lejos.", "libre", [-5, 22.5], [], 4, 0.7, 0.72, ["fuerte", 95], ["angulo", 0]],
 	[4, "La devolución", "Diez años después, Nelly te la vuelve a dar redonda.", "jugada", [-3, 23], [[1.5, 14.5]], [[-2, 16], [2.4, 11]], 0.7, 0.83, ["mio", 0], ["rincon", 0]],
 	[4, "La final", "Último minuto. El potrero entero está en tu zurda.", "libre", [4, 22], [], 5, 0.7, 0.98, ["comba", 0.6], ["angulo", 0]],
 ]
@@ -75,7 +75,7 @@ static func situacion(n: int) -> Dictionary:
 		for r in x[6]:
 			s.rivales.append({pos = Vector3(r[0], 0, r[1])})
 	if x[3] == "penal":
-		s.arquero.merge({reaccion = lerpf(0.24, 0.14, x[8]), lectura = 1.0, error = lerpf(1.9, 1.3, x[8])}, true)
+		s.arquero.adivina = lerpf(0.36, 0.62, x[8])
 	return s
 
 

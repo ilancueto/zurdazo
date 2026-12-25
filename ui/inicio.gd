@@ -93,8 +93,9 @@ func ayuda() -> void:
 		["mejora", "Potencia", "Cuanto más rápido dibujás, más fuerte sale. Si te pasás, se levanta."],
 		["sigue", "Pasar", "Terminá el trazo sobre un compañero. Si después es gol, sumás una asistencia."],
 		["botin", "Conducir", "Terminá el trazo en el pasto libre y corrés con la pelota hasta ahí. Si un rival está cerca, te la saca."],
+		["rebobina", "Rebobinar", "¿La erraste? Volvés al momento justo antes de patear. Tenés 3 por partido, y en El Camino las que quieras. Es gratis."],
 		["mapa", "El Camino", "%d jugadas armadas, del potrero a la final. Cada una tiene tres estrellas y se repite las veces que quieras." % Camino.NIVELES.size()],
-		["persona", "El arquero", "Tarda en reaccionar y se confunde con el efecto. Pero si repetís el mismo lugar, te estudia."],
+		["persona", "El arquero", "Tarda en reaccionar y se confunde con el efecto: de lejos llega a casi todo, de cerca y al palo no. Si repetís el mismo lugar, te estudia."],
 	]:
 		var p := Kit.panel()
 		p.add_child(Kit.fila(20, [Kit.icono(x[0], 56, Kit.AZUL), Kit.crece(Kit.col(2, [Kit.titulo(x[1], 34), Kit.parrafo(x[2], 27)]))]))

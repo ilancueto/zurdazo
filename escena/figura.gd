@@ -200,6 +200,7 @@ static func completa(p: Dictionary) -> Dictionary:
 
 ## `libre`: no apoya los pies en el piso (saltos, vuelos).
 func poner(p: Dictionary) -> void:
+	_antes = position
 	p = completa(p)
 	for i in HUESOS.size():
 		esqueleto.set_bone_pose_rotation(i, giro(p.get(HUESOS[i], Vector3.ZERO)))
@@ -307,12 +308,116 @@ static func correr(fase: float) -> Dictionary:
 	return Mocion.de("correr").pose(fase / TAU * CICLO, true)
 
 
-static func trotar(fase: float) -> Dictionary:
-	return Mocion.de("trotar").pose(fase / TAU * 0.8, true)
+# --- Andar ---
+
+## Marchas: [captura, m/s, metros por ciclo]. Todas empiezan con el pie izquierdo adelante, así se mezclan sin perder el paso.
+const MARCHAS := [["caminar", 1.4, 1.51], ["trotar", 2.8, 2.25], ["correr", 3.65, 2.66], ["pique", 5.6, 3.1]]
 
 
-static func costado(t: float) -> Dictionary:
-	return Mocion.de("costado").pose(t, true)
+static func marcha(rapidez: float, fase: float) -> Dictionary:
+	var i := 0
+	while i < MARCHAS.size() - 2 and rapidez > MARCHAS[i + 1][1]:
+		i += 1
+	var u := clampf((rapidez - MARCHAS[i][1]) / (MARCHAS[i + 1][1] - MARCHAS[i][1]), 0.0, 1.0)
+	var a := Mocion.de(MARCHAS[i][0])
+	var b := Mocion.de(MARCHAS[i + 1][0])
+	return mezcla(a.pose(fase * a.dura(), true), b.pose(fase * b.dura(), true), u)
+
+
+static func zancada(rapidez: float) -> float:
+	for i in MARCHAS.size() - 1:
+		if rapidez <= MARCHAS[i + 1][1]:
+			return lerpf(MARCHAS[i][2], MARCHAS[i + 1][2], clampf((rapidez - MARCHAS[i][1]) / (MARCHAS[i + 1][1] - MARCHAS[i][1]), 0.0, 1.0))
+	return MARCHAS[-1][2] * (1.0 + 0.09 * (rapidez - MARCHAS[-1][1]))
+
+
+## Paso lateral de arquero o de marca: un pie abre, el otro cierra. `lado` +1 hacia su derecha.
+static func arrastre(fase: float, lado: float, fuerza: float) -> Dictionary:
+	var out := alerta(0.0)
+	var f := fase * TAU
+	var abre := maxf(0.0, sin(f)) * 0.5 * fuerza
+	var cierra := maxf(0.0, -sin(f)) * 0.42 * fuerza
+	var va := "D" if lado > 0.0 else "I"
+	var sigue := "I" if lado > 0.0 else "D"
+	out["m" + va] = Vector3(0.62 + 0.25 * maxf(0.0, cos(f)) * fuerza, 0, lado * (0.2 + abre))
+	out["p" + va] = Vector3(-0.95 - 0.35 * maxf(0.0, cos(f)) * fuerza, 0, 0)
+	out["m" + sigue] = Vector3(0.62 + 0.2 * maxf(0.0, -cos(f)) * fuerza, 0, -lado * (0.3 - cierra + abre * 0.7))
+	out["p" + sigue] = Vector3(-0.95 - 0.3 * maxf(0.0, -cos(f)) * fuerza, 0, 0)
+	out.torso = Vector3(-0.42, 0, -lado * 0.1 * fuerza)
+	out.baja = Vector3(0, -0.13 + absf(sin(f)) * 0.03, 0)
+	return out
+
+
+var vel := Vector3.ZERO ## m/s en el mundo, suavizada
+var fase := randf()
+var _antes := Vector3.INF
+var _cadera := 0.0 ## cuánto giran las piernas respecto del pecho
+
+
+## Después de cambiar de lugar sin caminar (una jugada nueva).
+func plantar() -> void:
+	_antes = position
+	vel = Vector3.ZERO
+	_cadera = 0.0
+
+
+## Pone la pose que corresponde a lo que se movió desde la última vez: la fase sale de los metros recorridos, así los
+## pies no patinan. `mira`: hacia dónde quiere tener el pecho. `atento` 0..1: parado en guardia en vez de relajado.
+## `sobre`: una pose que se suma encima con peso `w` (estirar la pierna, festejar, lamentarse).
+func andar(dt: float, mira: Vector3, atento := 0.0, t := 0.0, sobre := {}, w := 0.0) -> void:
+	if _antes == Vector3.INF or position.distance_to(_antes) > 1.2:
+		plantar()
+		mirar(mira)
+	var d := (position - _antes) * Vector3(1, 0, 1)
+	_antes = position
+	if dt > 0.00001:
+		vel = vel.lerp(d / dt, 1.0 - exp(-dt * 16.0))
+	var s := vel.length()
+	var hacia := mira - position
+	var pecho := atan2(-hacia.x, -hacia.z) if Vector2(hacia.x, hacia.z).length() > 0.05 else rotation.y
+	var rumbo := atan2(-vel.x, -vel.z) if s > 0.15 else pecho
+	# Corriendo de verdad el cuerpo va para donde corre; más despacio, puede ir mirando la jugada.
+	var difiere := angle_difference(pecho, rumbo)
+	pecho += difiere * smoothstep(2.2, 3.8, s)
+	rotation.y = rotate_toward(rotation.y, pecho, dt * lerpf(5.0, 9.0, clampf(s / 4.0, 0.0, 1.0)))
+	var gira := angle_difference(rotation.y, rumbo)
+	var atras := absf(gira) > (1.9 if _cadera * gira >= 0.0 else 1.6)
+	var mueve := smoothstep(0.12, 0.7, s)
+	var quiere := clampf(wrapf(gira + PI, -PI, PI) if atras else gira, -1.15, 1.15) * mueve
+	_cadera = lerp_angle(_cadera, quiere, 1.0 - exp(-dt * 10.0))
+	fase = fposmod(fase + d.length() / zancada(s) * (-1.0 if atras else 1.0), 1.0)
+	var parado := mezcla(quieto(t), alerta(t), atento)
+	var out := mezcla(parado, marcha(s, fase), mueve)
+	if absf(_cadera) > 0.02:
+		out = completa(out).duplicate()
+		var q := Quaternion(Vector3.UP, _cadera)
+		var vuelve := Quaternion(Vector3.UP, -_cadera * 0.42)
+		out.cadera = q * giro(out.get("cadera", Vector3.ZERO))
+		out.torso = vuelve * giro(out.torso)
+		out.pecho = vuelve * giro(out.pecho)
+	poner(mezcla(out, sobre, w) if w > 0.0 else out)
+
+
+# --- Cinta: lo que se ve en cada cuadro, para repetir y rebobinar ---
+
+func foto() -> Array:
+	var q: Array[Quaternion] = []
+	for i in HUESOS.size():
+		q.append(esqueleto.get_bone_pose_rotation(i))
+	return [position, rotation.y, cuerpo.rotation, esqueleto.get_bone_pose_position(0), q, _gesto.duplicate()]
+
+
+func pasar(a: Array, b: Array, u: float) -> void:
+	position = a[0].lerp(b[0], u)
+	rotation.y = lerp_angle(a[1], b[1], u)
+	cuerpo.rotation = a[2].lerp(b[2], u)
+	esqueleto.set_bone_pose_position(0, a[3].lerp(b[3], u))
+	for i in HUESOS.size():
+		esqueleto.set_bone_pose_rotation(i, a[4][i].slerp(b[4][i], u))
+	for i in 5:
+		_gesto[i] = a[5][i]
+		_cara.set_blend_shape_value(i, _gesto[i])
+	_antes = position
 
 
 ## Qué captura usa cada golpe. `t` en segundos, 0 es el contacto. La zurda pega, por algo se llama así.
@@ -329,11 +434,6 @@ static func alerta(t: float) -> Dictionary:
 	return {baja = Vector3(0, -0.13 + r * 0.6, 0), torso = Vector3(-0.42, 0, 0), cabeza = Vector3(0.3, 0, 0),
 		mI = Vector3(0.62, 0, -0.26), mD = Vector3(0.62, 0, 0.26), pI = Vector3(-0.95, 0, 0), pD = Vector3(-0.95, 0, 0),
 		bI = Vector3(0.45, 0, -0.75 - r), bD = Vector3(0.45, 0, 0.75 + r), aI = Vector3(0.7, 0, 0), aD = Vector3(0.7, 0, 0)}
-
-
-static func estirado() -> Dictionary:
-	return {bI = Vector3(2.95, 0, 0.1), bD = Vector3(2.95, 0, -0.1), aI = Vector3(0.12, 0, 0), aD = Vector3(0.12, 0, 0),
-		mI = Vector3(-0.15, 0, -0.1), mD = Vector3(0.45, 0, 0.1), pI = Vector3(-0.35, 0, 0), pD = Vector3(-0.8, 0, 0), tI = Vector3(-0.7, 0, 0), tD = Vector3(-0.7, 0, 0), torso = Vector3(0.05, 0, 0), libre = Vector3.ONE}
 
 
 static func embolsa(alto: float) -> Dictionary:
@@ -358,6 +458,21 @@ static func estirar_pierna(w: float) -> Dictionary:
 static func bajon(t: float) -> Dictionary:
 	return mezcla(quieto(t), {torso = Vector3(-0.35, 0, 0), cabeza = Vector3(-0.5, 0, 0), bI = Vector3(2.5, 0, 0.55), bD = Vector3(2.5, 0, -0.55),
 		aI = Vector3(1.9, 0, 0.3), aD = Vector3(1.9, 0, -0.3)}, smoothstep(0.0, 0.45, t))
+
+
+## Distintas maneras de comerse un gol, para que no hagan todos lo mismo.
+static func lamento(cual: int, t: float) -> Dictionary:
+	var w := smoothstep(0.0, 0.6, t)
+	match cual % 4:
+		1: # manos en la cintura
+			return mezcla(quieto(t), {torso = Vector3(-0.12, 0, 0), cabeza = Vector3(-0.35, 0, 0), bI = Vector3(-0.35, 0, -0.75), bD = Vector3(-0.35, 0, 0.75), aI = Vector3(0.2, 0, 1.75), aD = Vector3(0.2, 0, -1.75), mI = Vector3(0, 0, -0.1), mD = Vector3(0, 0, 0.1)}, w)
+		2: # doblado, manos en las rodillas
+			return mezcla(quieto(t), {torso = Vector3(-0.95, 0, 0), cabeza = Vector3(0.2, 0, 0), bI = Vector3(1.05, 0, -0.1), bD = Vector3(1.05, 0, 0.1), aI = Vector3(0.1, 0, 0), aD = Vector3(0.1, 0, 0),
+				mI = Vector3(0.35, 0, -0.14), mD = Vector3(0.35, 0, 0.14), pI = Vector3(-0.45, 0, 0), pD = Vector3(-0.45, 0, 0)}, w)
+		3: # abre los brazos, reclama
+			var s := sin(t * 5.0) * 0.12
+			return mezcla(quieto(t), {torso = Vector3(0.08, 0, 0), cabeza = Vector3(0.1, 0, 0), bI = Vector3(0.75 + s, 0, -0.55), bD = Vector3(0.75 + s, 0, 0.55), aI = Vector3(0.65, 0.4, 0), aD = Vector3(0.65, -0.4, 0)}, w)
+	return bajon(t)
 
 
 static func festejo(cual: String, t: float) -> Dictionary:
@@ -409,40 +524,175 @@ static func corre_festejo(cual: String) -> float:
 	return {avion = CORRE, rodillas = CORRE, brazos = CORRE}.get(cual, 0.0)
 
 
-## Arquero: lleva las manos a `mano` cuando u = 1. `cae` 0..1 después de la estirada. Devuelve dónde quedan las manos.
-func volar(base: Vector3, mano: Vector3, u: float, cae: float, t: float) -> Vector3:
-	var dx := mano.x - base.x
+# --- Arquero ---
+
+const CUERPO := 2.12 ## de los pies a las manos, todo estirado
+
+
+## En guardia o yendo de costado con pasos cortos, siempre de frente a la pelota. `resorte` 0..1: el saltito antes del remate.
+func guardia(dt: float, mira: Vector3, t: float, resorte := 0.0) -> void:
+	if _antes == Vector3.INF or position.distance_to(_antes) > 1.2:
+		plantar()
+		mirar(mira)
+	var d := (position - _antes) * Vector3(1, 0, 1)
+	_antes = position
+	if dt > 0.00001:
+		vel = vel.lerp(d / dt, 1.0 - exp(-dt * 16.0))
+	var hacia := mira - position
+	rotation.y = rotate_toward(rotation.y, atan2(-hacia.x, -hacia.z), dt * 6.0)
+	var suyo := vel.rotated(Vector3.UP, -rotation.y)
+	var mueve := smoothstep(0.15, 1.0, absf(suyo.x))
+	fase = fposmod(fase + absf(d.rotated(Vector3.UP, -rotation.y).x) / 0.85, 1.0)
+	var pose := mezcla(alerta(t), arrastre(fase, signf(suyo.x), mueve), mueve)
+	pose.baja = pose.get("baja", Vector3.ZERO) + Vector3(0, -0.1 * resorte, 0)
+	for l in ["I", "D"]:
+		pose["m" + l] += Vector3(0.22 * resorte, 0, 0)
+		pose["p" + l] -= Vector3(0.45 * resorte, 0, 0)
+		pose["b" + l] += Vector3(0.25 * resorte, 0, 0)
+	poner(pose)
+
+
+## ¿Se resuelve parado (embolsar, agacharse) o hay que tirarse?
+static func de_pie(paso: Vector3, mano: Vector3) -> bool:
+	return absf(mano.x - paso.x) < 0.62 and mano.y < 1.95
+
+
+## Inclinación y lugar de los pies cuando las manos llegan a `mano`: el cuerpo queda en la línea que va del pie de apoyo a la pelota.
+static func _estirado_en(paso: Vector3, mano: Vector3) -> Dictionary:
+	var dx := mano.x - paso.x
 	var lado := signf(dx) if absf(dx) > 0.01 else 1.0
-	rotation.y = PI
-	if absf(dx) < 0.55 and mano.y < 2.0:
-		position = Vector3(lerpf(base.x, mano.x, u), 0, base.z)
-		poner(mezcla(alerta(t), embolsa(mano.y), u))
-		var junto := smoothstep(0.55, 1.0, u)
-		var pecho := Vector3(position.x, clampf(mano.y, 0.75, 1.15), base.z + 0.3)
-		var donde := Vector3(mano.x, mano.y, base.z + 0.3).lerp(pecho, smoothstep(0.1, 0.8, cae))
-		for s: float in [-1.0, 1.0]:
-			alcanzar("hI" if s > 0.0 else "hD", donde + Vector3(s * 0.1, 0, -0.12), junto)
-		return donde
-	var largo := 2.12
-	var alto := clampf(mano.y, 0.2, largo)
-	var a := maxf(acos(clampf(alto / largo, 0.0, 1.0)), clampf(absf(dx) / 2.7, 0.0, 1.0) * 1.25)
-	var pies := Vector3(mano.x - lado * sin(a) * largo, maxf(0.0, mano.y - cos(a) * largo), base.z)
-	var e := u * u * (3.0 - 2.0 * u)
-	var piso := Vector3(pies.x + lado * 0.35, 0.16, base.z)
-	position = base.lerp(pies, e).lerp(piso, cae * cae)
-	# De frente a la cancha (rotado PI), su X local va al revés que la del mundo.
-	var giro := lerpf(a * e, PI / 2 * 0.98, cae)
-	# Primero carga las piernas, después se estira.
-	var carga := mezcla(alerta(t), alerta(t), 0.0)
-	carga.baja = Vector3(0, -0.2 * sin(minf(1.0, u * 3.0) * PI), 0)
-	var pose := mezcla(carga, estirado(), smoothstep(0.08, 0.7, u))
+	var a := minf(atan2(absf(dx), maxf(0.05, mano.y)), 1.46)
+	var dir := Vector3(lado * sin(a), cos(a), 0)
+	var largo := clampf(Vector2(dx, mano.y).length() + 0.12, 1.45, CUERPO)
+	var pies := mano - dir * largo
+	pies.y = maxf(pies.y, 0.17 * sin(a))
+	pies.z = paso.z
+	return {lado = lado, a = a, dir = dir, largo = largo, pies = pies, dobla = (CUERPO - largo) / (CUERPO - 1.45)}
+
+
+## La pose en el aire: la pierna de abajo empuja y queda atrás, la de arriba sube flexionada, los dos brazos van a la pelota.
+static func _en_el_aire(lado: float, dobla: float, estira: float) -> Dictionary:
+	var ab := "I" if lado > 0.0 else "D" # la de abajo: el arquero mira a la cancha, su izquierda es la derecha del mundo
+	var ar := "D" if lado > 0.0 else "I"
+	var z := 1.0 if ab == "D" else -1.0
+	return {
+		"torso": Vector3(-0.05, 0, z * 0.16), "cabeza": Vector3(0.12, 0, z * 0.12),
+		"m" + ab: Vector3(-0.12 + dobla * 0.9, 0, z * 0.1), "p" + ab: Vector3(-0.22 - dobla * 1.2, 0, 0),
+		"m" + ar: Vector3(0.95 + dobla * 0.5, 0, -z * 0.28), "p" + ar: Vector3(-1.35 - dobla * 0.4, 0, 0),
+		"tI": Vector3(-0.6, 0, 0), "tD": Vector3(-0.6, 0, 0),
+		"b" + ab: Vector3(lerpf(1.6, 2.8, estira), 0, z * 0.12), "b" + ar: Vector3(lerpf(1.5, 2.6, estira), 0, -z * 0.02),
+		"aI": Vector3(lerpf(0.9, 0.12, estira), 0, 0), "aD": Vector3(lerpf(0.9, 0.12, estira), 0, 0), "libre": Vector3.ONE,
+	}
+
+
+## La estirada: `u` 0 cuando empuja, 1 cuando las manos llegan. Carga la pierna, despega y se estira.
+func estirada(paso: Vector3, mano: Vector3, u: float, t: float) -> void:
+	_antes = position
+	rotation.y = rotate_toward(rotation.y, rotation.y + angle_difference(rotation.y, PI), 0.2)
+	if de_pie(paso, mano):
+		_atajar_parado(paso, mano, u, 0.0, t)
+		return
+	var e := _estirado_en(paso, mano)
+	var lado: float = e.lado
+	# Un tercio del tiempo es el empujón, con el pie clavado; después vuela derecho.
+	var vuela := smoothstep(0.3, 1.0, u) * 0.45 + clampf((u - 0.3) / 0.7, 0.0, 1.0) * 0.55
+	var giro := lerpf(0.0, float(e.a), 0.38 * smoothstep(0.0, 0.4, u) + 0.62 * smoothstep(0.25, 1.0, u))
+	position = paso.lerp(e.pies, vuela)
+	var carga := alerta(t)
+	var c := sin(clampf(u / 0.45, 0.0, 1.0) * PI)
+	carga.baja = Vector3(0, -0.13 - 0.16 * c, 0)
+	for l in ["I", "D"]:
+		carga["m" + l] += Vector3(0.35 * c, 0, 0)
+		carga["p" + l] -= Vector3(0.7 * c, 0, 0)
+		carga["b" + l] += Vector3(0.7 * smoothstep(0.0, 0.4, u), 0, 0)
+	var pose := mezcla(carga, _en_el_aire(lado, e.dobla, smoothstep(0.35, 1.0, u)), smoothstep(0.2, 0.75, u))
 	pose.cuerpo = Vector3(0, 0, lado * giro)
-	if u < 0.12:
+	if u < 0.3:
 		pose.erase("libre")
 	poner(pose)
-	var manos := position + Vector3(lado * sin(giro) * largo, cos(giro) * largo, 0.12)
-	if u > 0.4 and cae < 0.3:
-		var w := smoothstep(0.5, 1.0, u) * (1.0 - smoothstep(0.0, 0.3, cae))
-		for s: float in [-1.0, 1.0]:
-			alcanzar("hI" if s > 0.0 else "hD", mano + Vector3(s * 0.07, 0, 0) - Vector3(lado * sin(giro), cos(giro), 0) * 0.11, w)
-	return manos
+	_manos_a(mano, smoothstep(0.45, 1.0, u), e.dir)
+
+
+## Lo que sigue: cae, resbala y queda en el piso; si la agarró, la abraza. `s` segundos después de la pelota.
+func caida(paso: Vector3, mano: Vector3, s: float, agarra: bool, t: float) -> void:
+	_antes = position
+	if de_pie(paso, mano):
+		_atajar_parado(paso, mano, 1.0, s, t)
+		return
+	var e := _estirado_en(paso, mano)
+	var lado: float = e.lado
+	if e.a < 0.5:
+		# Saltó derecho hacia arriba: cae parado y amortigua.
+		var baja := sqrt(2.0 * maxf(0.02, e.pies.y) / 9.8)
+		var v := clampf(s / baja, 0.0, 1.0)
+		position = Vector3(e.pies.x, e.pies.y * (1.0 - v * v), paso.z)
+		var amortigua := alerta(t)
+		var k := smoothstep(baja, baja + 0.12, s) * (1.0 - smoothstep(baja + 0.12, baja + 0.6, s))
+		for l in ["I", "D"]:
+			amortigua["m" + l] += Vector3(0.5 * k, 0, 0)
+			amortigua["p" + l] -= Vector3(0.9 * k, 0, 0)
+		var pose_alta := mezcla(_en_el_aire(lado, e.dobla, 1.0), amortigua, smoothstep(0.1, baja + 0.15, s))
+		pose_alta.cuerpo = Vector3(0, 0, lado * float(e.a) * (1.0 - v))
+		if v >= 1.0:
+			pose_alta.erase("libre")
+		poner(pose_alta)
+		if agarra:
+			_manos_a(Vector3(position.x, 1.15, paso.z + 0.32), smoothstep(0.1, 0.45, s), Vector3.ZERO)
+		return
+	var alto: float = e.pies.y + 1.0 * cos(e.a)
+	var tarda := clampf(sqrt(2.0 * maxf(0.03, alto - 0.18) / 9.8), 0.1, 0.5)
+	var c := clampf(s / tarda, 0.0, 1.0)
+	var piso := 0.17
+	var sigue: float = clampf(absf(e.pies.x - paso.x) * 2.2, 0.35, 2.2)
+	var resbala := sigue * (minf(s, tarda) + (1.0 - exp(-maxf(0.0, s - tarda) * 5.0)) / 5.0)
+	# Al quedar acostado, el cuerpo se recuesta desde las manos: los pies no viajan.
+	position = Vector3(e.pies.x + lado * resbala * 0.55, lerpf(e.pies.y, piso, c * c), paso.z)
+	var giro := lerpf(float(e.a), 1.53, c * c)
+	var apoya := smoothstep(tarda * 0.6, tarda + 0.3, s)
+	var ab := "I" if lado > 0.0 else "D"
+	var ar := "D" if lado > 0.0 else "I"
+	var z := 1.0 if ab == "D" else -1.0
+	var suelo := {
+		"torso": Vector3(-0.3, 0, z * -0.05), "cabeza": Vector3(0.25 if agarra else 0.4, 0, -z * 0.35),
+		"m" + ab: Vector3(0.35, 0, 0), "p" + ab: Vector3(-0.6, 0, 0), "m" + ar: Vector3(0.95, 0, -z * 0.1), "p" + ar: Vector3(-1.3, 0, 0),
+		"tI": Vector3(-0.4, 0, 0), "tD": Vector3(-0.4, 0, 0),
+		"b" + ab: Vector3(1.9, 0, z * 0.1), "b" + ar: Vector3(1.35, 0, -z * 0.25), "aI": Vector3(0.9, 0, 0), "aD": Vector3(0.9, 0, 0), "libre": Vector3.ONE,
+	}
+	var pose := mezcla(_en_el_aire(lado, e.dobla, 1.0), suelo, apoya)
+	pose.cuerpo = Vector3(0, 0, lado * giro)
+	# Un segundo después se incorpora y queda de rodillas.
+	var sube := 0.0 if agarra else smoothstep(1.0, 1.75, s)
+	if sube > 0.0:
+		var rodillas := {baja = Vector3(0, -0.46, 0), torso = Vector3(-0.35, 0, 0), cabeza = Vector3(-0.35, 0, 0), mI = Vector3(0.25, 0, -0.16), mD = Vector3(0.25, 0, 0.16),
+			pI = Vector3(-1.85, 0, 0), pD = Vector3(-1.85, 0, 0), bI = Vector3(0.45, 0, -0.12), bD = Vector3(0.45, 0, 0.12), aI = Vector3(0.35, 0, 0), aD = Vector3(0.35, 0, 0)}
+		pose = mezcla(pose, rodillas, sube)
+		pose.cuerpo = Vector3(0, 0, lado * giro * (1.0 - sube))
+		position.x += lado * 0.75 * sube
+		position.y = lerpf(piso, 0.0, sube)
+		if sube > 0.55:
+			pose.erase("libre")
+	poner(pose)
+	if agarra:
+		var pecho := esqueleto.global_transform * (esqueleto.get_bone_global_pose(PADRES[2]) * Vector3(0, -0.12, -0.34))
+		_manos_a(pecho, smoothstep(0.05, 0.35, s), Vector3.ZERO)
+	elif s < 0.15:
+		_manos_a(mano + Vector3(lado * s * sigue, 0, 0), 1.0 - s / 0.15, e.dir)
+
+
+func _atajar_parado(paso: Vector3, mano: Vector3, u: float, s: float, t: float) -> void:
+	position = Vector3(lerpf(paso.x, mano.x, smoothstep(0.0, 1.0, u)), 0, paso.z)
+	poner(mezcla(alerta(t), embolsa(mano.y), smoothstep(0.0, 1.0, u)))
+	var pecho := Vector3(position.x, clampf(mano.y, 0.8, 1.2), paso.z + 0.3)
+	_manos_a(Vector3(mano.x, mano.y, paso.z + 0.32).lerp(pecho, smoothstep(0.08, 0.5, s)), smoothstep(0.35, 1.0, u), Vector3.ZERO)
+
+
+## Las dos manos a los costados de `punto`, un poco antes en la dirección del cuerpo.
+func _manos_a(punto: Vector3, w: float, dir: Vector3) -> void:
+	var cruz := cuerpo.global_transform.basis.x.normalized() * 0.1
+	alcanzar("hD", punto + cruz - dir * 0.09, w)
+	alcanzar("hI", punto - cruz - dir * 0.09, w)
+
+
+## Dónde están las manos ahora mismo.
+func manos() -> Vector3:
+	return (hueso("hI") + hueso("hD")) * 0.5

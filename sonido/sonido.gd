@@ -1,7 +1,7 @@
 extends Node
 ## Efectos (herramientas/sonidos.py) y hinchada (herramientas/canticos.py).
 
-const EFECTOS := ["patada", "pase", "palo", "red", "guantes", "silbato", "final", "toque", "logro", "pique", "control"]
+const EFECTOS := ["patada", "pase", "palo", "red", "guantes", "silbato", "final", "toque", "logro", "pique", "control", "rebobina"]
 ## Los cánticos están apagados: no convencían. Las grabaciones siguen en el proyecto, pero no van en la versión web.
 ## Para volver a prenderlos: true acá y sacar `sonido/canto_*, sonido/nombres/*` de exclude_filter en export_presets.cfg.
 const CANTAN := false

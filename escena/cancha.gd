@@ -339,15 +339,15 @@ func _cotillon(c1: String, c2: String) -> void:
 
 func _carteles(c1: String, c2: String) -> void:
 	var textos := ["PANADERÍA LA ESPIGA", "GOMERÍA EL TÍO", "RADIO DEL SUR", "FERRETERÍA TITO"] if nivel < 2 else ["CAFÉ MARISMA", "BANCO DEL LAGO", "ZAPAS KUMBRE", "AGUA NIEBLA"]
-	for i in 4:
-		var x := -18.75 + i * 12.5
+	for i in 7:
+		var x := (i - 3) * 7.3
 		var z := -5.2
-		_caja(Vector3(12.2, 0.95, 0.15), c1 if i % 2 else c2, Vector3(x, 0.5, z))
+		_caja(Vector3(7.15, 0.95, 0.15), c1 if i % 2 else c2, Vector3(x, 0.5, z))
 		var l := Label3D.new()
-		l.text = textos[i]
+		l.text = textos[i % 4]
 		l.font = preload("res://arte/Barlow-Bold.ttf")
 		l.font_size = 88
-		l.pixel_size = 0.0072
+		l.pixel_size = 0.0066
 		l.modulate = Figura.contraste(c1 if i % 2 else c2)
 		l.outline_size = 0
 		l.position = Vector3(x, 0.5, z + 0.09)
@@ -357,7 +357,14 @@ func _carteles(c1: String, c2: String) -> void:
 func euforia(v: float) -> void:
 	_euforia = maxf(_euforia, v)
 	if v > 1.0 and _papelitos:
+		_papelitos.visible = true
 		_papelitos.restart()
+
+
+## En la repetición todavía no fue gol.
+func sin_papelitos() -> void:
+	if _papelitos:
+		_papelitos.visible = false
 
 
 func _process(dt: float) -> void:

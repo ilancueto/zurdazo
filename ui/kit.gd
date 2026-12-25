@@ -358,6 +358,9 @@ class Icono extends Control:
 			"volver": _raya([15, 4, 7, 12, 15, 20], 3.2)
 			"sigue": _raya([9, 4, 17, 12, 9, 20], 3.2)
 			"jugar": _llena([6, 3, 21, 12, 6, 21])
+			"rebobina":
+				_llena([12, 4, 12, 20, 1.5, 12])
+				_llena([22.5, 4, 22.5, 20, 12, 12])
 			"pausa":
 				_llena([5, 4, 10, 4, 10, 20, 5, 20])
 				_llena([14, 4, 19, 4, 19, 20, 14, 20])

@@ -17,7 +17,6 @@ var asist := 0
 var hechas: Array = [] ## 1 gol, 0 falló
 var total := 5
 var minuto := 0
-var revancha := false
 var fallos := 0
 var puntos := 0 ## los de la prueba de jugadores
 var tanda := {} ## {mios: [], suyos: []}
@@ -60,7 +59,7 @@ func arrancar_carrera() -> void:
 	tanda = {}
 	minuto = 0
 	total = Partida.chances()
-	revancha = Partida.mejora("m_revancha")
+	juego.rebobinadas = 5 if Partida.mejora("m_revancha") else 3
 	juego.memoria = []
 	vestir_carrera(juego, prox)
 
@@ -99,6 +98,7 @@ static func vestir_carrera(j: Juego, p: Dictionary) -> void:
 
 func arrancar_camino(n: int) -> void:
 	modo = "camino"
+	juego.rebobinadas = -1
 	paso = n
 	tanda = {}
 	juego.memoria = []
@@ -114,6 +114,7 @@ func arrancar_camino(n: int) -> void:
 
 func arrancar_practica() -> void:
 	modo = "practica"
+	juego.rebobinadas = 1
 	goles = 0
 	fallos = 0
 	hechas = []
@@ -140,6 +141,7 @@ static func maximo_prueba() -> int:
 
 func arrancar_prueba(jugador: Dictionary) -> void:
 	modo = "prueba"
+	juego.rebobinadas = 2
 	goles = 0
 	puntos = 0
 	hechas = []
@@ -277,13 +279,6 @@ func _termino_chance(r: Dictionary) -> void:
 		_penal(r.resultado == "gol")
 		return
 	var gol: bool = r.resultado == "gol"
-	if not gol and revancha:
-		revancha = false
-		relato.emit("Revancha: va de nuevo", minuto, "rep", "")
-		await _pausa(1.1)
-		if vivo():
-			juego.preparar(Jugada.situacion(_sit.tipo, _sit.dificultad, azar))
-		return
 	hechas.append(int(gol))
 	if gol:
 		favor += 1

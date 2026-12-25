@@ -355,9 +355,9 @@ func _sentar(cam: Array, d: float, h: float, filas: int, fondo: float, sube: flo
 			if not pasillo and azar.randf() < lleno:
 				tr.origin += tr.basis.x * azar.randf_range(-0.1, 0.1) + Vector3(0, h + f * sube + 1.1, 0)
 				_puestos.append(Transform3D(tr.basis.scaled(Vector3.ONE * azar.randf_range(0.93, 1.06)), tr.origin))
-			elif not pasillo and f % 4 == 2 and azar.randf() < 0.6:
-				tr.origin.y = h + f * sube + 2.4
-				_banderas.append(Transform3D(tr.basis.scaled(Vector3.ONE * azar.randf_range(0.8, 1.5)), tr.origin))
+				# Algunos llevan bandera: la sostienen del palo. En las filas de abajo, así no tapan el nombre.
+				if f < filas * 0.62 and azar.randf() < 0.05:
+					_banderas.append(Transform3D(tr.basis.scaled(Vector3.ONE * azar.randf_range(0.85, 1.15)), tr.origin + tr.basis.z * 0.12 + Vector3(0, 0.15, 0)))
 			s += 0.68
 
 
@@ -389,11 +389,21 @@ func _figuras() -> void:
 		_banderas[i] = _banderas[j]
 		_banderas[j] = x
 	_banderas.resize(mini(_banderas.size(), [3, 10, 20, 32][nivel]))
-	var tela := PlaneMesh.new()
-	tela.orientation = PlaneMesh.FACE_Z
-	tela.size = Vector2(2.3, 1.45)
-	tela.subdivide_width = 7
-	_monton(tela, telas, _banderas, func(): return Color(azar.randf(), 0, 0, azar.randf()))
+	_monton(_bandera(), telas, _banderas, func(): return Color(azar.randf(), 0, 0, azar.randf()))
+
+
+## Palo y paño en una sola malla. El origen es la mano que la sostiene; el palo lleva UV.x negativo.
+static func _bandera() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var pieza := func(x0: float, x1: float, y0: float, y1: float, u0: float, u1: float) -> void:
+		for v: Array in [[x0, y0, u0, 1.0], [x0, y1, u0, 0.0], [x1, y1, u1, 0.0], [x0, y0, u0, 1.0], [x1, y1, u1, 0.0], [x1, y0, u1, 1.0]]:
+			st.set_uv(Vector2(v[2], v[3]))
+			st.add_vertex(Vector3(v[0], v[1], 0))
+	pieza.call(-0.03, 0.03, -0.45, 2.3, -1.0, -1.0)
+	for i in 10:
+		pieza.call(0.03 + i * 0.15, 0.03 + (i + 1) * 0.15, 1.25, 2.25, i / 10.0, (i + 1) / 10.0)
+	return st.commit()
 
 
 func _monton(malla: Mesh, mat: Material, donde: Array, color: Callable) -> void:

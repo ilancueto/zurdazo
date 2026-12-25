@@ -79,12 +79,12 @@ func _intento(n: int) -> Dictionary:
 			if a == dueno:
 				a = 0
 			var piso := Vector3(pelota.x, 0, pelota.z)
-			r = Jugada.pase(pelota, gente[a] - (gente[a] - piso).normalized() * 0.45, {potencia = azar.randf_range(0.2, 0.7), curva = _elige([0.0, 0.0, -0.5, 0.5])}, at, s.rivales, lerpf(0.42, 0.2, s.dificultad))
+			r = Jugada.pase(pelota, gente[a] - (gente[a] - piso).normalized() * 0.45, {potencia = azar.randf_range(0.2, 0.7), curva = _elige([0.0, 0.0, -0.5, 0.5])}, at, s.rivales, Jugada.reaccion_rival(s.dificultad))
 			dueno = a
 			pases += 1
 		if r.corta >= 0:
 			return {resultado = "cortado"}
-		pelota = r.camino[-1]
+		pelota = Jugada.primer_toque(r.camino[-1])
 		Jugada.reacomodar(pelota, gente, s.rivales, dueno, s.dificultad, dado)
 		gente[dueno] = _atras(pelota)
 		if Jugada.presion(pelota, s.rivales) < lerpf(1.35, 0.8, at.gambeta / 99.0):

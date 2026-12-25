@@ -46,7 +46,7 @@ def gira(M, Q, ang, origen):
 def rumbo(M):
     """Hacia dónde mira la cadera, en el piso, cuadro a cuadro."""
     d = M["cadera"].apply([0, 0, -1]); return np.unwrap(np.arctan2(-d[:, 0], -d[:, 2]))
-def guarda(nombre, fps, M, Q, i0, i1, cero, sigue, ciclo=False):
+def guarda(nombre, fps, M, Q, i0, i1, cero, sigue, ciclo=False, gira_ciclo=0):
     """`sigue`: ángulo de rumbo por cuadro; la pose se guarda respecto de él. raiz = x, z, rumbo y alto de la cadera."""
     n = i1 - i0; r = R.from_rotvec(np.outer(sigue[i0:i1], [0, 1, 0])).inv(); g = {h: r * q[i0:i1] for h, q in M.items()}; cols = []
     for i, h in enumerate(HUESOS):
@@ -61,6 +61,7 @@ def guarda(nombre, fps, M, Q, i0, i1, cero, sigue, ciclo=False):
         for j in range(k):
             w = .5 * (1 - j / k); a, b = q[j].copy(), q[n - 1 - j].copy(); s = np.sign((a * b).sum(-1, keepdims=True)); q[j] = a * (1 - w) + b * s * w; q[n - 1 - j] = b * (1 - w) + a * s * w
         q /= np.linalg.norm(q, axis=-1, keepdims=True)
+    if gira_ciclo: q = np.roll(q, -gira_ciclo, 0); raiz = np.roll(raiz, -gira_ciclo, 0)
     os.makedirs(SALE, exist_ok=True)
     json.dump(dict(fps=fps, cero=cero - i0, q=np.round(q.reshape(-1) * 32767).astype(int).tolist(), raiz=np.round(raiz, 4).reshape(-1).tolist()), open(f"{SALE}/{nombre}.json", "w")); print(f"{nombre}: {n} cuadros a {fps:.0f}, cero en {cero - i0}")
 if __name__ == "__main__" and "mira" in sys.argv:
@@ -80,8 +81,9 @@ def patada(nombre, f, antes, despues):
     pie = (Q["tI"] + Q["dI"]) / 2; d = pie[c + 1] - pie[c - 2]; ang = -np.arctan2(-d[0], -d[2]); u = np.array([d[0], 0, d[2]]); u /= np.linalg.norm(u)
     M, Q = gira(M, Q, ang, [pie[c][0] + u[0] * .15, 0, pie[c][2] + u[2] * .15])
     i0, i1 = max(0, c - int(antes * fps)), min(len(v), c + int(despues * fps)); r = np.zeros(len(v)); Q["cadera"][:, 1] = aire(Q); guarda(nombre, fps, M, Q, i0, i1, c, r)
-def vuelta(nombre, f, lo, hi, espejo=False, tramo=None):
-    """Un ciclo que cierra: busca el par de cuadros más parecidos a esa distancia."""
+def vuelta(nombre, f, lo, hi, espejo=False, tramo=None, marcha=False):
+    """Un ciclo que cierra: busca el par de cuadros más parecidos a esa distancia.
+    `marcha`: empieza con el pie izquierdo bien adelante, para poder mezclar caminar, trotar y correr sin perder el paso."""
     fps, M, Q = pasa(f, espejo); n = len(Q["cadera"]); X = np.concatenate([M[h].as_matrix().reshape(n, 9) for h in ("mI", "mD", "pI", "pD", "bI", "bD", "aI", "aD", "torso", "pecho")], 1)
     r = range(2, n - 2) if tramo is None else range(int(tramo[0] * fps), min(n - 2, int(tramo[1] * fps))); mejor = (1e9, 0, 0)
     for i in r:
@@ -91,12 +93,13 @@ def vuelta(nombre, f, lo, hi, espejo=False, tramo=None):
     _, i, j = mejor; d = Q["cadera"][j] - Q["cadera"][i]; vel = np.hypot(d[0], d[2]) / ((j - i) / fps)
     ang = -np.arctan2(-d[0], -d[2]) if vel > .5 else -rumbo(M)[i:j].mean()
     M, Q = gira(M, Q, ang, Q["cadera"][i] * [1, 0, 1]); t = np.linspace(0, 1, j - i, endpoint=False); c = Q["cadera"]; c[i:j, 0] -= t * c[j, 0]; c[i:j, 2] -= t * c[j, 2]; c[:, 1] = aire(Q)
-    guarda(nombre, fps, M, Q, i, j, i, np.zeros(n), True); print("   velocidad %.2f m/s, error %.1f" % (vel, mejor[0])); return vel
+    pie = int((Q["tI"][i:j, 2] - Q["tD"][i:j, 2]).argmin()) if marcha else 0
+    guarda(nombre, fps, M, Q, i, j, i, np.zeros(n), True, pie); print("   velocidad %.2f m/s, ciclo %.3f s, zancada %.2f m, error %.1f" % (vel, (j - i) / fps, vel * (j - i) / fps, mejor[0])); return vel
 def trozo(nombre, f, a, b, espejo=False, libre=False):
     fps, M, Q = pasa(f, espejo); i0, i1 = int(a * fps), min(len(Q["cadera"]), int(b * fps)); ang = -rumbo(M)[i0:i0 + 6].mean(); M, Q = gira(M, Q, ang, Q["cadera"][i0] * [1, 0, 1])
     if not libre: Q["cadera"][:, 1] = aire(Q)
     guarda(nombre, fps, M, Q, i0, i1, i0, np.zeros(len(Q["cadera"])))
 if __name__ == "__main__" and "mira" not in sys.argv:
     patada("remate", "11_01", 1.4, 1.1); patada("remate2", "10_03", 1.0, 1.2); patada("pase", "10_05", 1.4, .9); patada("penal", "10_06", 1.7, 1.2)
-    vuelta("correr", "09_01", .55, .85); vuelta("trotar", "16_35", .55, .95); vuelta("quieto", "40_10", 3.5, 7.0, tramo=(20, 32)); vuelta("quieto2", "40_10", 3.5, 7.0, tramo=(38, 50)); vuelta("costado", "69_42", .7, 1.6, tramo=(0, 8))
+    vuelta("caminar", "07_01", .9, 1.3, marcha=True); vuelta("correr", "09_01", .55, .85, marcha=True); vuelta("trotar", "16_35", .55, .95, marcha=True); vuelta("pique", "127_08", .5, .8, marcha=True); vuelta("quieto", "40_10", 3.5, 7.0, tramo=(20, 32)); vuelta("quieto2", "40_10", 3.5, 7.0, tramo=(38, 50)); vuelta("costado", "69_42", .7, 1.6, tramo=(0, 8))
     vuelta("saltos", "49_02", .35, .9, tramo=(.5, 4.5)); vuelta("baile", "60_12", 1.2, 3.0, tramo=(3, 11)); trozo("frenar", "16_08", 0, 1.9); trozo("medialuna", "49_06", .8, 3.4, libre=True); trozo("salto", "16_03", .8, 2.8); trozo("senala", "13_26", 1.0, 5.0)

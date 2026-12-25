@@ -92,16 +92,6 @@ func _ready() -> void:
 				var f := Figura.new(r); add_child(f); f.position = Vector3((i % 6 - 2.5) * 1.15, 0, 0 if i < 6 else 2.2); f.rotation.y = 0.6 if i != 2 else PI + 0.5
 				f.poner(poses[i])
 			cam.position = Vector3(0, 2.6, -7.5); cam.look_at(Vector3(0, 0.95, 0.9)); cam.fov = 44
-		"arquero":
-			for i in 6:
-				var r := Figura.rostro(azar); r.merge({c1 = "f2b705", c2 = "20222a", medias = "20222a", guantes = "f4f4f0", numero = 1})
-				var f := Figura.new(r); add_child(f)
-				var x := (i % 3 - 1) * 3.4
-				var mano: Vector3 = [Vector3(x + 1.4, 2.1, 0), Vector3(x - 1.5, 0.5, 0), Vector3(x + 0.2, 1.3, 0), Vector3(x + 1.2, 1.2, 2), Vector3(x, 0.3, 2), Vector3(x + 0.9, 2.3, 2)][i]
-				var h := f.volar(Vector3(x, 0, 0 if i < 3 else 2), mano, [1.0, 1.0, 1.0, 0.5, 1.0, 1.0][i], [0.0, 0.0, 0.0, 0.0, 0.0, 1.0][i], 0.0)
-				var b := MeshInstance3D.new(); b.mesh = SphereMesh.new(); b.mesh.radius = 0.11; b.mesh.height = 0.22; add_child(b); b.position = mano + Vector3(0, 0, 0.1)
-				if i == 5: b.position = h
-			cam.position = Vector3(0, 2.4, 9); cam.look_at(Vector3(0, 1.0, 0.9)); cam.fov = 50
 
 func _process(_d: float) -> void:
 	q += 1

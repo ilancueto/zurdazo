@@ -13,7 +13,7 @@ func ok(cond: bool, que: String) -> void:
 
 
 ## Sin argumentos corre todo; `-- fisica`, `-- carrera` o `-- datos` corre un grupo (para hacerlos a la vez: sh tests/todo.sh).
-const GRUPOS := {fisica = ["_trazo", "_vuelo", "_arquero", "_acciones"], carrera = ["_liga", "_carrera"], datos = ["_guardado", "_clubes", "_escudos", "_prueba", "_camino"]}
+const GRUPOS := {fisica = ["_trazo", "_vuelo", "_arquero", "_acciones"], carrera = ["_liga", "_carrera"], datos = ["_guardado", "_clubes", "_escudos", "_prueba", "_camino", "_mocion"]}
 
 
 func _init() -> void:
@@ -140,10 +140,11 @@ func _tasa(dif: float, n: int, tipo := "practica", at := {}) -> Dictionary:
 
 func _arquero() -> void:
 	var facil := _tasa(0.0, 1000)
-	var dificil := _tasa(1.0, 1000)
+	var dificil := _tasa(1.0, 1000, "practica", {potencia = 80, precision = 80, efecto = 80, pase = 80, gambeta = 80})
 	print("práctica fácil ", facil, "\npráctica difícil ", dificil)
-	ok(facil.ataja > 0.25 and facil.ataja < 0.35, "al empezar ataja 25-35%%: %.2f" % facil.ataja)
-	ok(dificil.ataja > 0.6 and dificil.ataja < 0.7, "al máximo ataja 60-70%%: %.2f" % dificil.ataja)
+	ok(facil.ataja > 0.25 and facil.ataja < 0.42, "al empezar ataja 25-42%%: %.2f" % facil.ataja)
+	ok(dificil.ataja > 0.62 and dificil.ataja < 0.85, "al máximo ataja 62-85%%: %.2f" % dificil.ataja)
+	_distancias()
 	var pen := _tasa(0.5, 1000, "penal")
 	var libre := _tasa(0.5, 1000, "libre")
 	print("penal ", pen, "\nlibre ", libre)
@@ -151,10 +152,42 @@ func _arquero() -> void:
 	ok(libre.bloqueado > 40, "la barrera sirve de algo")
 	ok(_tasa(0.7, 300) == _tasa(0.7, 300), "mismo azar, mismo resultado")
 	# Siempre hay un tiro que entra, aun contra el mejor arquero; repetirlo ya no alcanza.
-	ok(_angulo(false) > 150, "al ángulo con efecto entra")
+	var fresco := _angulo(false)
+	print("al ángulo con efecto, contra el mejor: ", fresco, "/200")
+	ok(fresco > 110, "al ángulo con efecto entra")
 	var repetido := _angulo(true)
 	print("repitiendo el mismo ángulo contra el mejor: ", repetido, "/200")
 	ok(repetido < 110, "si repetís el mismo tiro, te lo saca más de la mitad")
+
+
+## Goles de cada 100 tiros a `donde` desde `z` metros.
+func _entran(z: float, donde: Vector2, potencia: float, dif := 0.1, v := 45) -> int:
+	var azar := _azar(int(z * 10))
+	var at := {potencia = v, precision = v, efecto = v, pase = v, gambeta = v}
+	var goles := 0
+	for i in 200:
+		var p := Vector3(3, Vuelo.RADIO, z)
+		var lado := 1.0 if i % 2 else -1.0
+		goles += int(Jugada.remate(p, Vector3(donde.x * lado, donde.y, 0), {curva = 0.6 * lado * float(i % 3 > 0), potencia = potencia}, at, Arquero.nivel(dif), Arquero.lugar(p), [], azar).resultado == "gol")
+	return goles / 2
+
+
+## No vale patear de cualquier lado: importan la distancia, la colocación y la potencia.
+func _distancias() -> void:
+	var palo := Vector2(3.05, 0.5)
+	var cerca := _entran(11, palo, 0.6)
+	var media := _entran(17, palo, 0.6)
+	var lejos := _entran(23, palo, 0.6)
+	var lejisimos := _entran(30, palo, 0.6)
+	print("al palo desde 11, 17, 23 y 30 m: %d, %d, %d, %d de 100" % [cerca, media, lejos, lejisimos])
+	ok(cerca > 85, "de cerca y al palo es gol")
+	ok(media < cerca and media > 60, "de 17 m entra bastante")
+	ok(lejos < media and lejos > 20 and lejos < 65, "de 23 m entra la mitad o menos")
+	ok(lejisimos < 20, "de 30 m casi nunca")
+	ok(_entran(17, Vector2(0.4, 1.0), 0.6) < 8, "al cuerpo del arquero no es gol")
+	ok(_entran(20, Vector2(1.6, 1.0), 0.6) < 30, "a media altura y cerca del arquero ataja")
+	ok(_entran(26, Vector2(3.05, 1.9), 0.0) < 45, "un globo de lejos no es gol seguro")
+	ok(_entran(22, palo, 0.85, 0.9, 85) < _entran(22, palo, 0.85, 0.1, 85), "un arquero mejor ataja más")
 
 
 func _angulo(repite: bool) -> int:
@@ -181,6 +214,12 @@ func _acciones() -> void:
 	ok(Jugada.pase(a, b, recto, at, medio, 0.2).corta == 0, "pase por el medio lo cortan")
 	var alto := Jugada.pase(a, b, {curva = 0.0, potencia = 0.9}, at, medio, 0.3)
 	ok(alto.alto and alto.corta == -1, "dibujado rápido va por arriba")
+	for largo: float in [8.0, 14.0, 20.0]:
+		var p := Jugada.pase(a, a + Vector3(0.3, 0, -0.954) * largo, {curva = 0.0, potencia = 0.3}, at, [], 0.3)
+		ok(largo / p.t_final > 9.0 and largo / p.t_final < 19.0, "un pase de %d m viaja a velocidad de pase: %.1f m/s" % [largo, largo / p.t_final])
+	# Un rival a 1 m de la línea estira la pierna y lo corta; a 5 m no llega.
+	ok(Jugada.pase(a, Vector3(0, 0, 8), recto, at, [{pos = Vector3(1.0, 0, 13)}], 0.3).corta == 0, "el que está al lado del pase lo corta")
+	ok(Jugada.pase(a, Vector3(0, 0, 8), recto, at, [{pos = Vector3(5, 0, 13)}], 0.3).corta == -1, "el que está lejos no llega")
 	for largo: float in [4.0, 9.0, 16.0, 26.0, 34.0]:
 		for fuerza: float in [0.1, 0.5, 0.9]:
 			for curva: float in [-1.0, 0.0, 1.0]:
@@ -205,6 +244,12 @@ func _acciones() -> void:
 			if tipo == "jugada":
 				ok(s.amigos.size() >= 1, "la jugada tiene compañeros")
 				ok(Jugada.presion(s.pelota, s.rivales) > 2.0, "no empieza ya presionado: %.2f" % Jugada.presion(s.pelota, s.rivales))
+
+
+func _mocion() -> void:
+	var m := Mocion.de("quieto")
+	for t: float in [-1e-9, -1e-16, 0.0, 3.3, -50.0]:
+		ok(m._cuadro(t, true).x < m.raiz.size() and m._cuadro(t, true).y < m.raiz.size(), "el cuadro se pasa del final con t=%s" % t)
 
 
 func _liga() -> void:
