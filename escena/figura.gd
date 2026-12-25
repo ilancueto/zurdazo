@@ -25,6 +25,9 @@ static var _materiales := {}
 static var _piel: Skin
 static var _codigo := {}
 static var _plano: PlaneMesh
+## Cuántos puntos de la pantalla puede correrse el contorno al usar un cuerpo con menos detalle. Lo sube main.calidad().
+static var tolerancia := 1.6
+const NIVELES := [["", 0.0], ["media/", 0.0076], ["lejos/", 0.0154]] ## [carpeta, cuánto se aparta de la original, en metros]
 
 var cuerpo := Node3D.new()
 var huella := MeshInstance3D.new()
@@ -33,6 +36,8 @@ var _mat_cuerpo := ShaderMaterial.new()
 var _mat_cara := ShaderMaterial.new()
 var _gesto := PackedFloat32Array([0, 0, 0, 0, 0])
 var _cara: MeshInstance3D
+var _partes := [] ## [material, [malla por nivel], [nodo por nivel, o null si todavía no hizo falta], proyecta sombra]
+var _nivel := 1
 var _pestaneo := randf() * 4.0
 
 
@@ -69,6 +74,36 @@ func _process(_dt: float) -> void:
 	var c := hueso("cadera")
 	huella.global_transform = Transform3D(Basis(), Vector3(c.x, 0.02, c.z))
 	huella.material_override.set_shader_parameter("alza", maxf(0.0, c.y - 1.05))
+	var camara := get_viewport().get_camera_3d()
+	if camara:
+		detallar(nivel_para(puntos_por_metro(camara, global_position), _nivel))
+
+
+## Cuántos puntos de la pantalla ocupa un metro puesto ahí.
+static func puntos_por_metro(camara: Camera3D, donde: Vector3) -> float:
+	var v := camara.get_viewport()
+	return v.size.y * v.scaling_3d_scale / (2.0 * maxf(0.3, camara.global_position.distance_to(donde) - 1.0) * tan(deg_to_rad(camara.fov) * 0.5))
+
+
+## El cuerpo más liviano que no se distingue del original. El que ya tiene puesto lo suelta un poco más tarde, para no ir y venir.
+static func nivel_para(puntos: float, ahora: int) -> int:
+	for n in range(NIVELES.size() - 1, 0, -1):
+		if NIVELES[n][1] * puntos < tolerancia * (1.15 if n <= ahora else 1.0):
+			return n
+	return 0
+
+
+func detallar(n: int) -> void:
+	if n == _nivel:
+		return
+	for p in _partes:
+		p[2][_nivel].visible = false
+		_nodo(p, n).visible = true
+		if p[2][_nivel] == _cara:
+			_cara = p[2][n]
+	_nivel = n
+	for i in 5:
+		_cara.set_blend_shape_value(i, _gesto[i] if n < 2 else 0.0)
 
 
 static func _shader(nombre: String) -> Shader:
@@ -161,14 +196,23 @@ static func _mata(tono: Color, cual: String) -> ShaderMaterial:
 
 
 func _parte(nombre: String, mat: Material) -> MeshInstance3D:
+	var p := [mat, NIVELES.map(func(n): return load("res://arte/gente/%s%s.res" % [n[0], nombre])), [null, null, null], not nombre.begins_with("pelo")]
+	_partes.append(p)
+	return _nodo(p, _nivel)
+
+
+func _nodo(p: Array, n: int) -> MeshInstance3D:
+	if p[2][n]:
+		return p[2][n]
 	var m := MeshInstance3D.new()
-	m.mesh = load("res://arte/gente/%s.res" % nombre)
-	m.material_override = mat
+	m.mesh = p[1][n]
+	m.material_override = p[0]
 	m.skin = _piel
 	esqueleto.add_child(m)
 	m.skeleton = NodePath("..")
-	if nombre.begins_with("pelo"):
+	if not p[3]:
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p[2][n] = m
 	return m
 
 
@@ -195,7 +239,8 @@ func gesto(cual: String, w := 1.0) -> void:
 	var cierra := 1.0 - smoothstep(0.0, 0.07, absf(t - 0.1))
 	for i in 5:
 		_gesto[i] = lerpf(_gesto[i], g[i], w)
-		_cara.set_blend_shape_value(i, maxf(_gesto[i], cierra) if i == 4 else _gesto[i])
+		if _nivel < 2: # de lejos la cara no se distingue
+			_cara.set_blend_shape_value(i, maxf(_gesto[i], cierra) if i == 4 else _gesto[i])
 
 
 static func giro(x: Variant) -> Quaternion:
@@ -439,7 +484,8 @@ func pasar(a: Array, b: Array, u: float) -> void:
 		esqueleto.set_bone_pose_rotation(i, a[4][i].slerp(b[4][i], u))
 	for i in 5:
 		_gesto[i] = a[5][i]
-		_cara.set_blend_shape_value(i, _gesto[i])
+		if _nivel < 2:
+			_cara.set_blend_shape_value(i, _gesto[i])
 	_antes = position
 
 

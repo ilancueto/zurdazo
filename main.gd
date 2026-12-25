@@ -63,14 +63,15 @@ func _cambio_tamaño() -> void:
 			ir(actual)
 
 
-## De mejor a más liviano: [líneas de la escena 3D, sombras, suavizado de bordes, resplandor].
-const ESCALONES := [[1500, true, true, true], [1300, true, true, false], [1080, true, true, false], [900, true, false, false], [900, false, false, false], [820, false, false, false], [740, false, false, false]]
+## De mejor a más liviano: [líneas de la escena 3D, sombras, suavizado de bordes, resplandor, Figura.tolerancia].
+const ESCALONES := [[1500, true, true, true, 1.6], [1300, true, true, false, 1.6], [1080, true, true, false, 1.8], [900, true, false, false, 2.2], [900, false, false, false, 2.6], [820, false, false, false, 3.2], [740, false, false, false, 4.0]]
 const LIVIANO := 4
 var _escalon := 0
 var _cuadros := PackedFloat32Array() ## cuánto tardó cada cuadro, en segundos
-var _medidas := [] ## lo que tardaba un cuadro antes de cada bajada
+var _medidas := [] ## lo que tardaba un cuadro cuando empezó a bajar
 var _pausa := 6.0
-var _firme := false
+var _origen := 0 ## el escalón desde donde empezó a bajar
+var _tope := 0.0 ## lo que tarda un cuadro cuando se comprobó que bajar no cambia nada
 var va := 0.0 ## cuadros por segundo, sin contar los tirones
 
 
@@ -87,20 +88,25 @@ func _cuidar_fluidez(dt: float) -> void:
 	var medio := _cuadros[90]
 	_cuadros.clear()
 	va = 1.0 / maxf(medio, 0.001)
-	if Partida.d.ajustes.calidad >= 0 or _firme or va >= 45.0:
+	if va >= 45.0:
+		_medidas.clear()
+	if Partida.d.ajustes.calidad >= 0 or va >= 45.0 or medio < _tope * 1.15:
 		return
-	if _escalon >= LIVIANO and (va >= 28.0 or _escalon == ESCALONES.size() - 1):
+	if _tope > 0.0 or _medidas.is_empty():
+		_tope = 0.0
+		_medidas = [medio]
+		_origen = _escalon
+	_pausa = 4.0 # al cambiar, el teléfono prepara todo de nuevo
+	if _escalon >= LIVIANO and _escalon > _origen and medio > _medidas[0] * 0.88:
+		# Ni con lo más liviano mejora: el límite no son los gráficos (ahorro de batería, por ejemplo).
+		# Vuelve a donde estaba y sólo prueba de nuevo si se pone más lento que esto.
+		_escalon = _origen
+		_tope = medio
+	elif _escalon >= LIVIANO and (va >= 28.0 or _escalon == ESCALONES.size() - 1):
 		return
-	_medidas.append(medio)
-	var n := _medidas.size()
-	if n > 2 and medio > _medidas[n - 3] * 0.88:
-		# Bajó dos veces y va igual: el límite no son los gráficos. Vuelve a donde estaba y no toca más.
-		_escalon -= 2
-		_firme = true
 	else:
 		_escalon += 1
 	Partida.d.ajustes.paso = _escalon
-	_pausa = 4.0 # al cambiar, el teléfono prepara todo de nuevo
 	calidad()
 
 
@@ -114,6 +120,7 @@ func como_va() -> String:
 func calidad() -> void:
 	var q: int = Partida.d.ajustes.calidad
 	var e: Array = ESCALONES[[LIVIANO, 0][q] if q >= 0 else _escalon]
+	Figura.tolerancia = e[4]
 	juego.cancha.sombras = e[1]
 	juego.cancha.sol.shadow_enabled = e[1]
 	juego.cancha.brillo = e[3]

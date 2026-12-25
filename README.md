@@ -22,7 +22,7 @@ Hecho en Godot 4.8 con GDScript. Texturas, estadios, escudos y sonidos salen de 
 | `escena/` | Figuras y poses, cancha, cámara, reproducción y repetición |
 | `ui/` y `main.gd` | Pantallas, marcador y desarrollo del partido |
 | `sonido/` | Hinchada y golpes de grabaciones reales (`herramientas/hinchada.py`), la canción del menú (`herramientas/cancion.py`), los sonidos de los botones (`herramientas/sonidos.py`) y el mezclador en vivo (`sonido.gd`). Los audios largos los toca el navegador: `zurdazoCinta` en `web/pagina.html` |
-| `arte/` | Mallas de las personas (`herramientas/gente.py` y `gente.gd`), números y texturas (`numeros.py`, `texturas.py`) |
+| `arte/` | Mallas de las personas (`herramientas/gente.py` y `gente.gd`; `livianas.gd` saca las versiones para los que se ven de lejos), números y texturas (`numeros.py`, `texturas.py`) |
 | `herramientas/foto.tscn`, `pantallas.tscn` | Capturas de jugadas y de pantallas |
 | `web/pagina.html` | Página de carga y cuadro del código de respaldo |
 
