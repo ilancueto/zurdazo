@@ -1,0 +1,269 @@
+class_name Partido
+extends Node
+## Lleva un partido de carrera, la tanda de penales o una ronda de práctica.
+
+signal cambio
+signal relato(texto: String, minuto: int, tono: String)
+signal termino(resumen: Dictionary)
+
+var juego: Juego
+var modo := "" ## "carrera" o "practica"
+var prox := {}
+var favor := 0
+var contra := 0
+var goles := 0
+var asist := 0
+var hechas: Array = [] ## 1 gol, 0 falló
+var total := 5
+var minuto := 0
+var revancha := false
+var fallos := 0
+var tanda := {} ## {mios: [], suyos: []}
+var azar := RandomNumberGenerator.new()
+var _sit := {}
+var adelanto := 0 ## el gol que ya se vio pero todavía se está festejando
+
+
+func _init(j: Juego) -> void:
+	juego = j
+	azar.randomize()
+	juego.terminada.connect(_termino_chance)
+	juego.aviso.connect(func(_texto, tono):
+		if tono == "bien" and tanda.is_empty():
+			adelanto = 1
+			cambio.emit())
+
+
+func vivo() -> bool:
+	return modo != ""
+
+
+func arrancar_carrera() -> void:
+	modo = "carrera"
+	prox = Partida.proximo()
+	favor = 0
+	contra = 0
+	goles = 0
+	asist = 0
+	hechas = []
+	tanda = {}
+	minuto = 0
+	total = Partida.chances()
+	revancha = Partida.mejora("m_revancha")
+	juego.memoria = []
+	vestir_carrera(juego, prox)
+
+
+static func vestir_carrera(j: Juego, p: Dictionary) -> void:
+	var mio := Partida.club()
+	var otro := Partida.club(p.rival)
+	var dueno: Dictionary = mio if p.local else otro
+	var id: int = Partida.c.club if p.local else p.rival
+	var nivel := 3
+	for i in 4:
+		if id in Partida.c.divisiones[i]:
+			nivel = 3 - i
+	if p.final:
+		nivel = 3
+	elif p.tipo != "liga":
+		nivel = maxi(nivel, 1)
+	var hora := 2 if p.tipo != "liga" else int(hash([Partida.c.temporada, Partida.c.fecha])) % 3
+	j.vestir(Juego.ropa_mia(mio, Partida.c.jugador), Juego.alternativa(mio, otro))
+	j.cancha.armar(nivel, absi(hora), dueno.c1, dueno.c2)
+
+
+func arrancar_practica() -> void:
+	modo = "practica"
+	goles = 0
+	fallos = 0
+	hechas = []
+	tanda = {}
+	juego.memoria = []
+	Sonido.toca("silbato")
+	_practica()
+
+
+func _practica() -> void:
+	var d := clampf(goles * 0.055, 0.0, 1.0)
+	_sit = Jugada.situacion("libre" if goles >= 4 and goles % 4 == 0 else "practica", d, azar)
+	juego.preparar(_sit)
+	cambio.emit()
+
+
+## Un tramo del partido: quizá pasa algo lejos tuyo y después viene tu chance.
+func tramo() -> void:
+	if hechas.is_empty():
+		Sonido.toca("silbato")
+	var s := Partida.suerte(prox.rival, prox.local)
+	var tope := 90.0 / (total + 1)
+	var hasta := mini(90, roundi(tope * (hechas.size() + 1) + azar.randf_range(-3, 3)))
+	if hechas.size() >= total:
+		hasta = 90
+	var r := azar.randf()
+	if r < s.ellos:
+		contra += 1
+		minuto = azar.randi_range(minuto + 1, maxi(minuto + 1, hasta - 1))
+		cambio.emit()
+		Sonido.toca("uh")
+		relato.emit("Gol de " + Partida.club(prox.rival).nombre, minuto, "mal")
+		await _pausa(1.7)
+	elif r < s.ellos + s.nosotros:
+		favor += 1
+		minuto = azar.randi_range(minuto + 1, maxi(minuto + 1, hasta - 1))
+		cambio.emit()
+		Sonido.toca("gol")
+		juego.cancha.euforia(1.0)
+		relato.emit("¡Gol de un compañero!", minuto, "bien")
+		await _pausa(1.7)
+	if not vivo():
+		return
+	minuto = hasta
+	cambio.emit()
+	if hechas.size() >= total:
+		_final()
+		return
+	var tipo := "jugada"
+	var q := azar.randf()
+	if q < 0.2:
+		tipo = "libre"
+	elif q < 0.42:
+		tipo = "mano"
+	elif q < 0.51:
+		tipo = "penal"
+	_sit = Jugada.situacion(tipo, Partida.dificultad(prox.rival), azar)
+	juego.preparar(_sit)
+
+
+func _pausa(s: float) -> void:
+	await get_tree().create_timer(s, false).timeout
+
+
+func _termino_chance(r: Dictionary) -> void:
+	adelanto = 0
+	if modo == "practica":
+		if r.resultado == "gol":
+			goles += 1
+		else:
+			fallos += 1
+		if fallos >= 3:
+			_fin_practica()
+		else:
+			_practica()
+		return
+	if modo != "carrera":
+		return
+	if not tanda.is_empty():
+		_penal(r.resultado == "gol")
+		return
+	var gol: bool = r.resultado == "gol"
+	if not gol and revancha:
+		revancha = false
+		relato.emit("Revancha: va de nuevo", minuto, "rep")
+		await _pausa(1.1)
+		if vivo():
+			juego.preparar(Jugada.situacion(_sit.tipo, _sit.dificultad, azar))
+		return
+	hechas.append(int(gol))
+	if gol:
+		favor += 1
+		if r.mio:
+			goles += 1
+		elif r.asistencia:
+			asist += 1
+	cambio.emit()
+	tramo()
+
+
+func _fin_practica() -> void:
+	var record: bool = goles > Partida.d.record_practica
+	if record:
+		Partida.d.record_practica = goles
+	var xp := 0
+	var subio := 0
+	if Partida.hay_carrera() and goles > 0:
+		xp = goles * 4
+		subio = Partida.sumar_xp(xp)
+	Partida.guardar()
+	Sonido.toca("final")
+	modo = ""
+	termino.emit({modo = "practica", goles = goles, record = record, xp = xp, subio = subio})
+
+
+func _final() -> void:
+	if prox.tipo != "liga" and favor == contra:
+		tanda = {mios = [], suyos = []}
+		relato.emit("Empate: se define por penales", 90, "rep")
+		cambio.emit()
+		await _pausa(1.8)
+		if vivo():
+			_patear_penal()
+		return
+	_cerrar(0)
+
+
+func _patear_penal() -> void:
+	_sit = Jugada.situacion("penal", Partida.dificultad(prox.rival), azar)
+	juego.preparar(_sit)
+	cambio.emit()
+
+
+## 1 si ganaste, -1 si perdiste, 0 si sigue.
+static func definida(mios: Array, suyos: Array) -> int:
+	var a: int = mios.count(1)
+	var b: int = suyos.count(1)
+	if mios.size() <= 5 and suyos.size() <= 5:
+		var me_quedan := 5 - mios.size()
+		var le_quedan := 5 - suyos.size()
+		if a > b + le_quedan:
+			return 1
+		if b > a + me_quedan:
+			return -1
+		return 0
+	if mios.size() == suyos.size() and a != b:
+		return 1 if a > b else -1
+	return 0
+
+
+func _penal(gol: bool) -> void:
+	tanda.mios.append(int(gol))
+	cambio.emit()
+	var como := definida(tanda.mios, tanda.suyos)
+	if como == 0:
+		await _pausa(0.4)
+		if not vivo():
+			return
+		var ellos := int(azar.randf() < (0.64 if Partida.mejora("m_muralla") else 0.75))
+		tanda.suyos.append(ellos)
+		cambio.emit()
+		Sonido.toca("uh" if ellos else "gol")
+		relato.emit(Partida.club(prox.rival).nombre + (": gol" if ellos else ": ¡lo erró!"), 90, "mal" if ellos else "bien")
+		await _pausa(1.5)
+		if not vivo():
+			return
+		como = definida(tanda.mios, tanda.suyos)
+	if como == 0:
+		_patear_penal()
+	else:
+		_cerrar(como)
+
+
+func _cerrar(penales: int) -> void:
+	Sonido.toca("final")
+	var p := prox
+	var club := Partida.club().duplicate()
+	var r := {favor = favor, contra = contra, goles = goles, asist = asist, penales = penales}
+	var res := Partida.terminar(r)
+	modo = ""
+	res.merge(r)
+	res.modo = "carrera"
+	res.prox = p
+	res.club = club
+	termino.emit(res)
+
+
+func abandonar() -> void:
+	adelanto = 0
+	modo = ""
+	tanda = {}
+	juego.estado = Juego.NADA
+	juego.limpiar()
