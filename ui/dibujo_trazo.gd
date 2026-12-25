@@ -2,13 +2,13 @@ class_name DibujoTrazo
 extends Control
 ## Dibuja el trazo del dedo, qué acción va a salir y la potencia.
 
-const NOMBRES := {remate = "REMATE", pase = "PASE", pase_alto = "PASE POR ARRIBA", conducir = "CONDUCIR", nada = ""}
+const NOMBRES := {remate = "Remate", pase = "Pase", pase_alto = "Pase por arriba", conducir = "Conducir", nada = ""}
 var puntos := PackedVector2Array()
 var guia := PackedVector2Array()
 var que := ""
 var potencia := 0.0
 var apaga := 1.0
-var tono := Color("ff4b3e")
+var tono := Kit.SOL
 
 
 func _init() -> void:
@@ -22,7 +22,7 @@ func mostrar(p: PackedVector2Array, q: String, trazo: Dictionary, g: PackedVecto
 	guia = g
 	potencia = trazo.potencia
 	apaga = 1.0
-	tono = {remate = Color("ff4b3e"), pase = Color("3d7bff"), pase_alto = Color("8a5cff"), conducir = Color("d8f34e")}.get(q, Color.WHITE)
+	tono = {remate = Kit.SOL, pase = Color("4db8ff"), pase_alto = Color("b48cff"), conducir = Color("6fe08e")}.get(q, Color.WHITE)
 	queue_redraw()
 
 
@@ -43,25 +43,54 @@ func _draw() -> void:
 	if puntos.size() < 2:
 		return
 	var a := apaga if apaga < 1.0 else 1.0
-	draw_polyline(puntos, Color(1, 1, 1, 0.9 * a), 15.0, true)
-	draw_polyline(puntos, Color(tono, a), 9.0, true)
+	# La cinta nace fina en la pelota y se ensancha hasta la flecha.
+	var n := puntos.size()
+	var izq := PackedVector2Array()
+	var der := PackedVector2Array()
+	var hasta := 0
+	for i in n:
+		var d := (puntos[mini(i + 2, n - 1)] - puntos[maxi(i - 2, 0)]).normalized().orthogonal()
+		var g := lerpf(5.0, 13.0, float(i) / (n - 1))
+		izq.append(puntos[i] + d * g)
+		der.append(puntos[i] - d * g)
+		hasta = i
+	for capa: Array in [[Color(Kit.NOCHE, 0.45 * a), 5.0], [Color(tono, a), 0.0]]:
+		for i in hasta:
+			var e: float = capa[1]
+			var p := puntos[i]
+			var q := puntos[i + 1]
+			if p.distance_squared_to(q) < 0.5:
+				continue
+			var g0 := lerpf(5.0, 13.0, float(i) / (n - 1)) + e
+			draw_line(p, q, capa[0], g0 * 2.0, true)
+			if capa[0].a > 0.95:
+				draw_circle(q, g0, capa[0], true, -1, true)
+	draw_polyline(izq, Color(1, 1, 1, 0.75 * a), 3.0, true)
 	var fin := puntos[-1]
+	var dir := (fin - puntos[maxi(0, n - 6)]).normalized()
+	if dir == Vector2.ZERO:
+		dir = Vector2.UP
+	var ala := dir.orthogonal()
+	for capa: Array in [[Kit.NOCHE, 7.0], [tono, 0.0]]:
+		var g: float = capa[1]
+		draw_colored_polygon(PackedVector2Array([fin + dir * (38 + g * 1.6), fin + ala * (30 + g * 1.4) - dir * (8 + g), fin - ala * (30 + g * 1.4) - dir * (8 + g)]), Color(capa[0], a))
 	if apaga < 1.0:
 		return
-	draw_arc(fin, 24, 0, TAU, 32, Color.WHITE, 6.0, true)
-	draw_arc(fin, 24, 0, TAU, 32, tono, 3.0, true)
 	for i in guia.size():
-		draw_circle(guia[i], 5.0, Color(1, 1, 1, 0.85))
-	var fuente: Font = preload("res://arte/Anton-Regular.ttf")
+		draw_circle(guia[i], 6.0, Color(Kit.NOCHE, 0.5), true, -1, true)
+		draw_circle(guia[i], 4.5, Color(1, 1, 1, 0.95), true, -1, true)
 	var texto: String = NOMBRES.get(que, "")
 	if texto == "":
 		return
-	var ancho := fuente.get_string_size(texto, HORIZONTAL_ALIGNMENT_LEFT, -1, 34).x
-	var x := clampf(fin.x - ancho / 2, 16, size.x - ancho - 16)
-	var y := maxf(150.0, fin.y - 52)
-	draw_string_outline(fuente, Vector2(x, y), texto, HORIZONTAL_ALIGNMENT_LEFT, -1, 34, 12, Color("101a3c"))
-	draw_string(fuente, Vector2(x, y), texto, HORIZONTAL_ALIGNMENT_LEFT, -1, 34, Color.WHITE)
+	var fuente := Kit.letra()
+	var ancho := fuente.get_string_size(texto, HORIZONTAL_ALIGNMENT_LEFT, -1, 38).x
+	var x := clampf(fin.x - ancho / 2, 30, size.x - ancho - 30)
+	var y := maxf(190.0, fin.y - 84)
+	draw_style_box(Kit.caja(Kit.NOCHE, 14, 0), Rect2(x - 20, y - 42, ancho + 40, 72 if que != "conducir" else 56))
+	draw_string(fuente, Vector2(x, y), texto, HORIZONTAL_ALIGNMENT_LEFT, -1, 38, Color.WHITE)
 	if que != "conducir":
-		var r := Rect2(x, y + 10, ancho, 8)
-		draw_rect(r.grow(3), Color("101a3c"))
-		draw_rect(Rect2(r.position, Vector2(ancho * potencia, 8)), tono)
+		# Potencia: verde, amarilla y roja cuando se va a levantar.
+		var r := Rect2(x, y + 10, ancho, 10)
+		draw_style_box(Kit.caja(Color(1, 1, 1, 0.25), 5, 0), r)
+		var c := Color("6fe08e").lerp(Kit.SOL, clampf(potencia * 2.0, 0, 1)).lerp(Kit.CORAL, clampf(potencia * 2.4 - 1.4, 0, 1))
+		draw_style_box(Kit.caja(c, 5, 0), Rect2(r.position, Vector2(maxf(10, ancho * potencia), 10)))

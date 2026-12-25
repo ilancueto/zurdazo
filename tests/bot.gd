@@ -34,7 +34,7 @@ func _correr() -> void:
 	Engine.time_scale = 12.0
 	await get_tree().process_frame
 	# Recorre las pantallas sin carrera.
-	for t in ["Cómo se juega", "‹", "Ajustes", "Repetición de los goles: sí", "Livianos", "Completos", "Automático", "‹", "Tienda"]:
+	for t in ["Cómo se juega", "volver", "ajustes", "Repetición de los goles: sí", "Livianos", "Completos", "Automático", "volver", "Ir a Equipos", "Brasil", "Flamengo", "Editar club", "Aros", "volver", "volver", "volver", "Ir a Tienda"]:
 		await tocar(t)
 	await tienda_entera()
 	if not mejoras:
@@ -42,7 +42,7 @@ func _correr() -> void:
 			await tocar("Apagar")
 		await tocar("Botines")
 		await tocar("Usar")
-	await tocar("‹")
+	await tocar("Ir a Inicio")
 	await el_camino()
 	await tocar("Empezar carrera")
 	await tocar("Otro")
@@ -55,14 +55,14 @@ func _correr() -> void:
 		match pant:
 			"centro":
 				if P.c.jugador.puntos > 0:
-					await tocar("Jugador · %d para sumar" % P.c.jugador.puntos)
+					await tocar("Jugador")
 					var n := 0
 					while P.c.jugador.puntos > 0 and n < 60:
 						await tocar(["+", "++", "+++", "++++"][n % 4])
 						n += 1
-					await tocar("‹")
+					await tocar("volver")
 				if partidos % 9 == 0:
-					for t in ["Tabla · %dº" % P.posicion(), "Primera", "‹", "Copas", "‹", "Vitrina", "‹", "Editar clubes", "‹", "Ajustes", "‹"]:
+					for t in ["Tabla", "volver", "Copas", "volver", "Vitrina", "volver", "Mi club", "Editar club", "volver", "volver", "Ir a Equipos", "Italia", "volver", "Ir a Inicio", "Perfil", "volver"]:
 						await tocar(t)
 				await tocar("Jugar")
 			"fin_partido":
@@ -74,8 +74,8 @@ func _correr() -> void:
 				var x: Dictionary = P.c.cierre
 				if P.c.temporada == 1:
 					FileAccess.open("user://cierre.txt", FileAccess.WRITE).store_string(P.codigo())
-				print("temporada %d: puesto %d en división %d, %s, ofertas %s, stats %s" % [P.c.temporada, x.puesto, x.division, x.pasa, x.ofertas, P.c.stats])
-				var ops := botones().filter(func(b): return b.text == "")
+				print("temporada %d: puesto %d en %s, %s, ofertas %s, stats %s" % [P.c.temporada, x.puesto, x.liga, x.pasa, x.ofertas.map(func(i): return P.club(i).nombre), P.c.stats])
+				var ops := botones().filter(func(b): return clave(b).begins_with("seguir"))
 				ops[azar.randi() % ops.size()].pressed.emit()
 				await get_tree().process_frame
 			"":
@@ -105,6 +105,10 @@ func revisar(ok: bool, que: String) -> void:
 		print("ERROR BOT: ", que)
 
 
+func clave(b: Button) -> String:
+	return b.get_meta("clave", b.text)
+
+
 func botones() -> Array:
 	return main.raiz.find_children("*", "Button", true, false).filter(func(b): return b.is_visible_in_tree() and not b.is_queued_for_deletion())
 
@@ -114,14 +118,14 @@ func tocar(texto: String) -> void:
 	var n := texto.count("+") if texto.replace("+", "") == "" else 1
 	var busco := "+" if texto.replace("+", "") == "" else texto
 	for b in botones():
-		if b.text == busco:
+		if clave(b) == busco:
 			n -= 1
 			if n == 0:
 				if not b.disabled:
 					b.pressed.emit()
 				await get_tree().process_frame
 				return
-	revisar(false, "no está el botón «%s» en %s: %s" % [texto, main.actual.get_method() if not main.actual.is_null() else "juego", botones().map(func(b): return b.text)])
+	revisar(false, "no está el botón «%s» en %s: %s" % [texto, main.actual.get_method() if not main.actual.is_null() else "juego", botones().map(clave)])
 
 
 func tienda_entera() -> void:
@@ -137,9 +141,9 @@ func tienda_entera() -> void:
 
 ## Recorre los primeros niveles de El Camino por la interfaz.
 func el_camino() -> void:
-	await tocar("El Camino")
+	await tocar("Ir a Camino")
 	revisar(botones().filter(func(b): return String(b.name).begins_with("nivel") and not b.disabled).size() == 1, "debería haber un solo nivel abierto")
-	main.ir(main.paso.bind(0))
+	main.ir(main.mapa.paso.bind(0))
 	await tocar("Jugar")
 	var intentos := 0
 	var cuadros := 0
@@ -153,14 +157,14 @@ func el_camino() -> void:
 		if P.estrellas(n)[0] and n >= 11:
 			break
 		if P.estrellas(n)[0]:
-			await tocar("Siguiente nivel")
+			await tocar("Siguiente")
 			await tocar("Jugar")
 		else:
 			await tocar("Otra vez")
 	print("el camino: nivel ", main.partido.paso + 1, ", ", P.total_estrellas(), " estrellas en ", intentos, " intentos")
 	revisar(P.total_estrellas() >= 6, "avanzó poco en El Camino")
-	await tocar("Niveles")
-	await tocar("‹")
+	await tocar("mapa")
+	await tocar("Ir a Inicio")
 
 
 func jugar() -> void:
@@ -179,6 +183,8 @@ func jugar() -> void:
 			visto.tanda = true
 		return
 	visto[j.sit.tipo] = visto.get(j.sit.tipo, 0) + 1
+	if main.partido.modo == "carrera":
+		visto["torneo " + main.partido.prox.tipo] = true
 	var desde: Vector2 = j.camara.unproject_position(j.pelota.position)
 	var lado := -1.0 if azar.randf() < 0.5 else 1.0
 	var hasta: Vector2 = j.camara.unproject_position(Vector3(lado * azar.randf_range(2.3, 3.3), azar.randf_range(0.4, 2.0), 0))

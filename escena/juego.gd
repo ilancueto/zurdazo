@@ -65,7 +65,7 @@ func _init() -> void:
 	add_child(camara)
 	add_child(pelota)
 	camara.near = 0.1
-	camara.far = 260
+	camara.far = 900
 	var esfera := SphereMesh.new()
 	esfera.radius = Vuelo.RADIO
 	esfera.height = Vuelo.RADIO * 2

@@ -14,23 +14,41 @@ func _ready() -> void:
 	for n in 8:
 		Partida.d.camino[str(n)] = [1, n % 2, int(n < 4)]
 	if a[1] != "crear":
-		Partida.empezar({nombre = "Lauti Bravo", numero = 10, piel = 1, pelo = 0, peinado = "jopo", barba = 1, cara = 0}, 25)
+		Partida.empezar({nombre = "Lauti Bravo", numero = 10, piel = 1, pelo = 0, peinado = "jopo", barba = 1, cara = 0, pais = "Argentina"}, 60)
+	var azar := RandomNumberGenerator.new()
+	if a[1] == "larga":
+		while Partida.c.temporada < 3 or Partida.c.fecha < 9:
+			if Partida.proximo().is_empty():
+				Partida.seguir(Partida.c.cierre.ofertas[0] if Partida.c.cierre.ofertas.size() else Partida.c.club)
+			else:
+				Partida.terminar({favor = 2 + azar.randi() % 3, contra = 1, goles = 2, asist = 1, penales = 0})
+	var fin := {nivel = 7, estrellas = [1, 1, 1], antes = [1, 0, 0], jugada = {resultado = "gol", kmh = 96}}
+	var i: Inicio = m.inicio
+	var p: Mapa = m.mapa
+	var c: Carrera = m.carrera
+	var u: Mundo = m.mundo
+	u._liga = "arg1"
 	var grupos := {
-		crear = [["titulo", m.titulo], ["crear", null], ["ayuda", m.ayuda]],
-		carrera = [["centro", m.centro], ["tabla", m.tabla], ["aspecto", m.aspecto], ["editar", m.editar.bind(0)]],
-		camino = [["camino", m.camino], ["paso", m.paso.bind(4)], ["fincamino", m.fin_camino.bind({nivel = 7, estrellas = [1, 1, 1], antes = [1, 0, 0], jugada = {resultado = "gol", kmh = 96}})], ["clubes", m.clubes]],
-		juego = [["nivel5", m._ir_camino.bind(4)], ["nivel18", m._ir_camino.bind(17)], ["nivel25", m._ir_camino.bind(24)], ["partido", m._ir_partido]],
+		crear = [["titulo", i.titulo], ["crear", c.nueva], ["ayuda", i.ayuda], ["ajustes", i.ajustes.bind(i.titulo)]],
+		carrera = [["titulo2", i.titulo], ["centro", c.centro], ["tabla", c.tabla], ["jugador", c.jugador], ["copas", c.copas]],
+		larga = [["centro2", c.centro], ["vitrina", c.vitrina], ["tabla2", c.tabla], ["finpartido", c.fin_partido.bind({favor = 3, contra = 1, goles = 2, asist = 1, xp = 90, fama = 6, gano = true, empato = false, penales = 0, trofeo = "Copa del País", subio = 1, prox = {rival = 3, local = true, mio = 1, tipo = "nacional"}, club = Partida.club(1)})]],
+		camino = [["camino", p.camino], ["paso", p.paso.bind(4)], ["fincamino", p.fin_camino.bind(fin)], ["paso25", p.paso.bind(25)]],
+		mundo = [["paises", u.paises], ["liga", u.liga], ["club", u.club.bind(1, u.liga)], ["editar", u.editar.bind(38, u.liga)], ["tienda", m.vestuario.tienda]],
+		juego = [["nivel5", m.ir_camino.bind(4)], ["nivel25", m.ir_camino.bind(24)], ["partido", m.ir_partido], ["presenta", m.ir_partido]],
 	}
 	for x: Array in grupos[a[1]]:
 		if x[0] == "crear":
-			m._crear()
+			x[1].call()
 		elif a[1] == "juego":
 			m._sacar_hud()
 			x[1].call()
 		else:
 			m.ir(x[1])
-		for i in (150 if x[0] == "partido" else 8):
+		RenderingServer.render_loop_enabled = false # sólo se dibuja el cuadro de la foto
+		for k in ({partido = 420, presenta = 60, nivel5 = 130, nivel25 = 130}.get(x[0], 45)):
 			await get_tree().process_frame
+		RenderingServer.render_loop_enabled = true
+		await get_tree().process_frame
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png("%s/%s.png" % [a[0], x[0]])
 	get_tree().quit()

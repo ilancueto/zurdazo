@@ -29,10 +29,19 @@ func _init(j: Juego) -> void:
 	juego = j
 	azar.randomize()
 	juego.terminada.connect(_termino_chance)
+	cambio.connect(_pantalla_gigante)
 	juego.aviso.connect(func(_texto, tono):
 		if tono == "bien" and tanda.is_empty():
 			adelanto = 1
 			cambio.emit())
+
+
+func _pantalla_gigante() -> void:
+	if modo == "carrera" and not prox.is_empty():
+		var a := Partida.club(prox.mio)
+		var b := Partida.club(prox.rival)
+		var yo := favor + adelanto
+		juego.cancha.estadio.marcador("%s %d-%d %s" % ([a.sigla, yo, contra, b.sigla] if prox.local else [b.sigla, contra, yo, a.sigla]))
 
 
 func vivo() -> bool:
@@ -55,22 +64,35 @@ func arrancar_carrera() -> void:
 	vestir_carrera(juego, prox)
 
 
+## Dónde se juega: la cancha del local, o una grande y neutral en las finales y el Mundial.
+static func sede(p: Dictionary) -> Dictionary:
+	var dueno := Partida.club(p.mio if p.local else p.rival)
+	if p.tipo != "mundial" and not p.final:
+		return dueno
+	var pais := Partida.liga().pais as String
+	var grandes: Array = []
+	if p.tipo == "mundial":
+		grandes = Equipos.de_liga("sel").filter(func(id): return Equipos.original(id).cabe >= 60)
+	else:
+		for id: int in Equipos.de_liga("sel"):
+			if Equipos.original(id).nombre == pais:
+				grandes.append(id)
+	if grandes.is_empty():
+		return dueno
+	var x: Dictionary = Equipos.original(grandes[Partida.c.temporada % grandes.size()])
+	# El estadio es ajeno; los colores de las tribunas, los del que hace de local.
+	var out := dueno.duplicate()
+	for k in ["estadio", "ciudad", "cabe", "forma"]:
+		out[k] = x[k]
+	return out
+
+
 static func vestir_carrera(j: Juego, p: Dictionary) -> void:
-	var mio := Partida.club()
+	var mio := Partida.club(p.mio)
 	var otro := Partida.club(p.rival)
-	var dueno: Dictionary = mio if p.local else otro
-	var id: int = Partida.c.club if p.local else p.rival
-	var nivel := 3
-	for i in 4:
-		if id in Partida.c.divisiones[i]:
-			nivel = 3 - i
-	if p.final:
-		nivel = 3
-	elif p.tipo != "liga":
-		nivel = maxi(nivel, 1)
-	var hora := 2 if p.tipo != "liga" else int(hash([Partida.c.temporada, Partida.c.fecha])) % 3
+	var hora := 2 if p.tipo != "liga" else absi(hash([Partida.c.temporada, Partida.c.fecha])) % 3
 	j.vestir(Juego.ropa_mia(mio, Partida.c.jugador), Juego.alternativa(mio, otro))
-	j.cancha.armar(nivel, absi(hora), dueno.c1, dueno.c2)
+	j.cancha.armar(sede(p), hora, otro if p.local else mio)
 
 
 func arrancar_camino(n: int) -> void:
@@ -80,7 +102,7 @@ func arrancar_camino(n: int) -> void:
 	juego.memoria = []
 	juego.at_fijo = Camino.atributos(n)
 	var c := Camino.capitulo(n)
-	juego.cancha.armar(c.cancha, c.hora, c.club.c1 if c.club.c1 != "ffffff" else c.club.c2, c.club.c2 if c.club.c1 != "ffffff" else c.club.c1)
+	juego.cancha.armar(c.club, c.hora, c.otro)
 	juego.vestir(Juego.ropa_mia(c.club, Partida.c.jugador if Partida.hay_carrera() else {peinado = "jopo"}), Juego.alternativa(c.club, c.otro))
 	Sonido.toca("silbato")
 	juego.preparar(Camino.situacion(n))
@@ -109,7 +131,7 @@ func _practica() -> void:
 func tramo() -> void:
 	if hechas.is_empty():
 		Sonido.toca("silbato")
-	var s := Partida.suerte(prox.rival, prox.local)
+	var s := Partida.suerte(prox.rival, prox.local, prox.mio)
 	var tope := 90.0 / (total + 1)
 	var hasta := mini(90, roundi(tope * (hechas.size() + 1) + azar.randf_range(-3, 3)))
 	if hechas.size() >= total:
@@ -286,7 +308,7 @@ func _cerrar(penales: int) -> void:
 	Sonido.toca("final")
 	Sonido.toca("aplauso")
 	var p := prox
-	var club := Partida.club().duplicate()
+	var club := Partida.club(p.mio).duplicate()
 	var r := {favor = favor, contra = contra, goles = goles, asist = asist, penales = penales}
 	var res := Partida.terminar(r)
 	modo = ""

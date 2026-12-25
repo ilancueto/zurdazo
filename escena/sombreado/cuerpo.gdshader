@@ -45,6 +45,7 @@ vec3 tela(vec2 q, float z, bool manga) {
 	else if (dibujo == 9) k = manga ? 1.0 : 0.0;                                            // mangas
 	else if (dibujo == 10) k = filo(-q.x * (q.y - 1.2));                                   // cuartos
 	else if (dibujo == 11) k = manga ? 0.0 : filo(1.33 - q.y);                              // canesú
+	else if (dibujo == 12) k = manga ? 0.0 : filo(q.x * 0.8 + (q.y - 1.18) * 0.6); // diagonal
 	if (dibujo == 5) t = manga ? 0.0 : max(banda(q.y - 1.302, 0.009), banda(q.y - 1.148, 0.009));
 	vec3 c = mix(c1, c2, k);
 	return mix(c, c3, t);

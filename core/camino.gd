@@ -4,11 +4,11 @@ class_name Camino
 
 ## Atributos fijos por capítulo: el nivel es igual para todos y no depende de la carrera ni de la tienda.
 const CAPITULOS := [
-	{nombre = "El potrero", at = 46, cancha = 0, hora = 1, club = {nombre = "Los de la Vía", sigla = "VIA", c1 = "2f8f5b", c2 = "ffffff", dibujo = 0}, otro = {nombre = "La Esquina", sigla = "ESQ", c1 = "ef6c33", c2 = "1d1d1d", dibujo = 3}},
-	{nombre = "El club del barrio", at = 56, cancha = 1, hora = 0, club = {nombre = "Social Farolito", sigla = "FTO", c1 = "ffe14d", c2 = "1c3f94", dibujo = 2, tinta = "17181c"}, otro = {nombre = "Defensores del Puente", sigla = "DPU", c1 = "264653", c2 = "f4a261", dibujo = 5}},
-	{nombre = "La prueba", at = 66, cancha = 2, hora = 1, club = {nombre = "Atlético Cumbre", sigla = "CUM", c1 = "7b1e3a", c2 = "ffffff", dibujo = 11}, otro = {nombre = "Molino Azul", sigla = "MOL", c1 = "1f4fd8", c2 = "ffffff", dibujo = 1}},
-	{nombre = "Noches de Primera", at = 76, cancha = 3, hora = 2, club = {nombre = "Atlético Cumbre", sigla = "CUM", c1 = "7b1e3a", c2 = "ffffff", dibujo = 11}, otro = {nombre = "Puerto Bravo", sigla = "PBR", c1 = "0b6e8a", c2 = "ffd23f", dibujo = 2}},
-	{nombre = "La celeste y blanca", at = 86, cancha = 3, hora = 0, club = {nombre = "Argentina", sigla = "ARG", c1 = "ffffff", c2 = "78bbe6", dibujo = 1, short = "17181c", medias = "ffffff", tinta = "17181c"}, otro = {nombre = "Resto del Mundo", sigla = "RDM", c1 = "5b2a86", c2 = "ffd60a", dibujo = 9, short = "2a1445"}},
+	{nombre = "El potrero", at = 46, hora = 1, club = {nombre = "Los de la Vía", sigla = "VIA", c1 = "2f8f5b", c2 = "ffffff", dibujo = 0, cabe = 1, forma = "tribunas", estadio = "El potrero", ciudad = "La Vía"}, otro = {nombre = "La Esquina", sigla = "ESQ", c1 = "ef6c33", c2 = "1d1d1d", dibujo = 3}},
+	{nombre = "El club del barrio", at = 56, hora = 0, club = {nombre = "Social Farolito", sigla = "FTO", c1 = "ffe14d", c2 = "1c3f94", dibujo = 2, tinta = "17181c", cabe = 9, forma = "tribunas", estadio = "El Farolito", ciudad = "Villa Farol"}, otro = {nombre = "Defensores del Puente", sigla = "DPU", c1 = "264653", c2 = "f4a261", dibujo = 5}},
+	{nombre = "La prueba", at = 66, hora = 1, club = {nombre = "Atlético Cumbre", sigla = "CUM", c1 = "7b1e3a", c2 = "ffffff", dibujo = 11, cabe = 27, forma = "herradura", estadio = "La Cumbre", ciudad = "Cumbre"}, otro = {nombre = "Molino Azul", sigla = "MOL", c1 = "1f4fd8", c2 = "ffffff", dibujo = 1}},
+	{nombre = "Noches de Primera", at = 76, hora = 2, club = {nombre = "Atlético Cumbre", sigla = "CUM", c1 = "7b1e3a", c2 = "ffffff", dibujo = 11, cabe = 52, forma = "cilindro", estadio = "Coloso de la Cumbre", ciudad = "Cumbre"}, otro = {nombre = "Puerto Bravo", sigla = "PBR", c1 = "0b6e8a", c2 = "ffd23f", dibujo = 2}},
+	{nombre = "La celeste y blanca", at = 86, hora = 0, club = {nombre = "Argentina", sigla = "ARG", c1 = "ffffff", c2 = "78bbe6", dibujo = 1, short = "17181c", medias = "ffffff", tinta = "17181c", cabe = 84, forma = "ovalo", estadio = "Olímpico del Sur", ciudad = "La final"}, otro = {nombre = "Resto del Mundo", sigla = "RDM", c1 = "5b2a86", c2 = "ffd60a", dibujo = 9, short = "2a1445"}},
 ]
 
 ## capítulo, nombre, historia, tipo, pelota [x, z], compañeros, rivales (o cuántos en la barrera), cuánto sale el arquero, dificultad, estrella 2, estrella 3

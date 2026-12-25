@@ -23,11 +23,11 @@ func _ready() -> void:
 	dir = a[0]
 	caso = a[1]
 	add_child(j)
-	var mio: Dictionary = Partida.club_libre(0)
+	var mio: Dictionary = Partida.club_libre([24, 60, 5, 1][int(a[2])])
 	var otro: Dictionary = Partida.club_libre(1)
 	j.vestir(Juego.ropa_mia(mio, {numero = 10, peinado = "jopo", barba = 1}), Juego.alternativa(mio, otro))
 	j.cancha.sombras = a.size() < 5
-	j.cancha.armar(int(a[2]), int(a[3]), mio.c1, mio.c2)
+	j.cancha.armar(mio, int(a[3]), otro)
 	var azar := RandomNumberGenerator.new()
 	azar.seed = 11
 	j.azar.seed = 3

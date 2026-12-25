@@ -9,6 +9,7 @@ var sol := DirectionalLight3D.new()
 var relleno := DirectionalLight3D.new()
 var nivel := -1
 var _armado: Node3D
+var _clave := 0
 var _red: ShaderMaterial
 var estadio: Estadio
 var _papelitos: CPUParticles3D
@@ -30,6 +31,11 @@ func _init() -> void:
 
 ## `club`: de quién es la cancha (colores, estadio, ciudad, capacidad y forma). `visita` tiene su sector en la tribuna.
 func armar(club: Dictionary, hora: int, visita := {}, lleno := 0.94) -> void:
+	# Los menús la piden seguido: si es la misma, queda como está.
+	var clave := hash([club, hora, visita.get("c1", ""), visita.get("c2", ""), lleno, sombras])
+	if _armado and clave == _clave:
+		return
+	_clave = clave
 	nivel = Estadio.nivel_de(club.get("cabe", 40))
 	if _armado:
 		_armado.queue_free()
@@ -216,7 +222,7 @@ func _barrio(azar: RandomNumberGenerator) -> void:
 			_caja(Vector3(1.3, 1.6, 1.3), "2f5f8a", Vector3(x + w * 0.7, h + 1.0, z))
 		x += w
 	for i in 7:
-		var p := Vector3(azar.randf_range(-34, 34), 0, azar.randf_range(-12.5, -10.5))
+		var p := Vector3(azar.randf_range(-34, 34), 0, azar.randf_range(-16.0, -14.6))
 		_tubo(p, p + Vector3(0, 2.6, 0), 0.16, "5a4030")
 		var copa := SphereMesh.new()
 		copa.radius = azar.randf_range(1.3, 2.0)

@@ -286,6 +286,14 @@ func nivel_abierto(n: int) -> bool:
 	return n == 0 or estrellas(n - 1)[0] > 0 or estrellas(n)[0] > 0
 
 
+## El primer nivel abierto sin gol (o el último, si ya están todos).
+func siguiente_nivel() -> int:
+	for n in Camino.NIVELES.size():
+		if estrellas(n)[0] == 0:
+			return n
+	return Camino.NIVELES.size() - 1
+
+
 func total_estrellas() -> int:
 	var t := 0
 	for v in d.camino.values():

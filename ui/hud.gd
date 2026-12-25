@@ -9,8 +9,7 @@ var partido: Partido
 var _marcador := HBoxContainer.new()
 var _puntos := Puntos.new()
 var _pista := Label.new()
-var _grande := Label.new()
-var _relato := PanelContainer.new()
+var _cinta := Control.new() ## la banda que cruza la pantalla con goles y relatos
 var _pausa: Control
 var _anim: Tween
 
@@ -26,30 +25,23 @@ func _ready() -> void:
 	var dibujo := DibujoTrazo.new()
 	add_child(dibujo)
 	juego.dibujo = dibujo
-	var arriba := Kit.fila(14)
+	var arriba := Kit.fila(12)
 	arriba.set_anchors_and_offsets_preset(PRESET_TOP_WIDE)
-	arriba.offset_left = 24
-	arriba.offset_right = -24
-	arriba.offset_top = 24
+	arriba.offset_left = 20
+	arriba.offset_right = -20
+	arriba.offset_top = 20
 	add_child(arriba)
-	var caja := Kit.panel(Kit.TINTA, 12, 18)
-	caja.mouse_filter = MOUSE_FILTER_IGNORE
-	var c := Kit.col(8, [_marcador, _puntos])
-	_marcador.add_theme_constant_override("separation", 12)
+	_marcador.add_theme_constant_override("separation", 0)
 	_marcador.alignment = BoxContainer.ALIGNMENT_CENTER
-	caja.add_child(c)
-	var hueco := Control.new()
-	hueco.custom_minimum_size.x = 84
-	hueco.mouse_filter = MOUSE_FILTER_IGNORE
-	arriba.add_child(hueco)
-	arriba.add_child(Kit.crece(_nada()))
-	arriba.add_child(caja)
-	arriba.add_child(Kit.crece(_nada()))
-	var b := Kit.boton("II", _pausar, "claro", 34)
-	b.custom_minimum_size = Vector2(84, 84)
+	arriba.add_child(Kit.hueco(84))
+	var medio := Kit.crece(Kit.col(6, [_marcador, _puntos]))
+	_puntos.size_flags_horizontal = SIZE_SHRINK_CENTER
+	arriba.add_child(medio)
+	var b := Kit.boton_icono("pausa", _pausar, "claro", 84)
+	b.set_meta("clave", "II")
 	b.size_flags_vertical = SIZE_SHRINK_BEGIN
 	arriba.add_child(b)
-	_texto(_pista, 30, "res://arte/Barlow-Bold.ttf")
+	_texto(_pista, 31, preload("res://arte/Barlow-Bold.ttf"))
 	_pista.set_anchors_and_offsets_preset(PRESET_BOTTOM_WIDE)
 	_pista.grow_vertical = GROW_DIRECTION_BEGIN
 	_pista.offset_left = 40
@@ -61,20 +53,9 @@ func _ready() -> void:
 		_pista.grow_vertical = GROW_DIRECTION_END
 		_pista.offset_top = 170
 	_pista.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_texto(_grande, 124, "res://arte/Anton-Regular.ttf")
-	_grande.set_anchors_and_offsets_preset(PRESET_HCENTER_WIDE)
-	_grande.anchor_top = 0.27
-	_grande.anchor_bottom = 0.27
-	_grande.grow_vertical = GROW_DIRECTION_BOTH
-	_grande.modulate.a = 0
-	_relato.mouse_filter = MOUSE_FILTER_IGNORE
-	_relato.set_anchors_and_offsets_preset(PRESET_CENTER)
-	_relato.grow_horizontal = GROW_DIRECTION_BOTH
-	_relato.grow_vertical = GROW_DIRECTION_BOTH
-	_relato.anchor_top = 0.3
-	_relato.anchor_bottom = 0.3
-	_relato.visible = false
-	add_child(_relato)
+	_cinta.mouse_filter = MOUSE_FILTER_IGNORE
+	_cinta.visible = false
+	add_child(_cinta)
 	juego.pista.connect(func(t): _pista.text = t)
 	juego.aviso.connect(_aviso)
 	partido.cambio.connect(actualizar)
@@ -82,17 +63,11 @@ func _ready() -> void:
 	actualizar()
 
 
-func _nada() -> Control:
-	var c := Control.new()
-	c.mouse_filter = MOUSE_FILTER_IGNORE
-	return c
-
-
-func _texto(l: Label, tam: int, fuente: String) -> void:
-	l.add_theme_font_override("font", load(fuente))
+func _texto(l: Label, tam: int, fuente: Font) -> void:
+	l.add_theme_font_override("font", fuente)
 	l.add_theme_font_size_override("font_size", tam)
 	l.add_theme_color_override("font_color", Color.WHITE)
-	l.add_theme_color_override("font_outline_color", Kit.TINTA)
+	l.add_theme_color_override("font_outline_color", Kit.NOCHE)
 	l.add_theme_constant_override("outline_size", maxi(12, tam / 6))
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.mouse_filter = MOUSE_FILTER_IGNORE
@@ -103,72 +78,118 @@ func actualizar() -> void:
 	for h in _marcador.get_children():
 		h.queue_free()
 	if partido.modo == "practica":
-		_marcador.add_child(_num(str(partido.goles + partido.adelanto), Kit.LIMA))
-		_marcador.add_child(Kit.texto("goles · récord %d" % maxi(partido.goles + partido.adelanto, Partida.d.record_practica), 28, Color.WHITE, true))
+		_marcador.add_child(_tramo(Kit.SOL, [Kit.cifra(str(partido.goles + partido.adelanto), 52)], 18))
+		_marcador.add_child(_tramo(Kit.BLANCO, [Kit.texto("goles", 27, Kit.TINTA, true), Kit.texto("récord %d" % maxi(partido.goles + partido.adelanto, Partida.d.record_practica), 25, Kit.GRIS)], 14))
 		_puntos.poner([partido.fallos, 3], "fallos")
 		return
 	if partido.modo == "camino":
-		_marcador.add_child(_num(str(partido.paso + 1), Kit.LIMA))
-		var col := Kit.col(2)
+		var col := Kit.col(0)
 		var tiene := Partida.estrellas(partido.paso)
 		var pide := Camino.objetivos(partido.paso)
 		for i in 3:
-			col.add_child(Kit.fila(8, [Kit.estrella(tiene[i] > 0, 26), Kit.texto(Camino.texto(pide[i]), 24, Color.WHITE, true)]))
-		_marcador.add_child(col)
+			var t := Kit.texto(Camino.texto(pide[i]), 25, Kit.TINTA, true)
+			col.add_child(Kit.fila(8, [Kit.estrella(tiene[i] > 0, 28), t]))
+		_marcador.add_child(_tramo(Kit.SOL, [Kit.cifra(str(partido.paso + 1), 62)], 18))
+		_marcador.add_child(_tramo(Kit.BLANCO, [col], 14))
 		_puntos.visible = false
 		return
 	if partido.prox.is_empty():
 		return
-	var mio := Partida.club()
+	var mio := Partida.club(partido.prox.mio)
 	var otro := Partida.club(partido.prox.rival)
 	var l: bool = partido.prox.local
-	_marcador.add_child(Kit.escudo(mio if l else otro, 50))
-	_marcador.add_child(_num("%d - %d" % ([partido.favor + partido.adelanto, partido.contra] if l else [partido.contra, partido.favor + partido.adelanto]), Color.WHITE))
-	_marcador.add_child(Kit.escudo(otro if l else mio, 50))
+	var a := mio if l else otro
+	var b := otro if l else mio
+	_marcador.add_child(_equipo(a, true))
+	_marcador.add_child(_tramo(Kit.NOCHE, [Kit.cifra("%d - %d" % ([partido.favor + partido.adelanto, partido.contra] if l else [partido.contra, partido.favor + partido.adelanto]), 50, Color.WHITE)], 16))
+	_marcador.add_child(_equipo(b, false))
 	if partido.tanda.is_empty():
-		_marcador.add_child(Kit.texto("%d'" % partido.minuto, 30, Kit.LIMA, true))
+		_marcador.add_child(_tramo(Kit.SOL, [Kit.texto("%d'" % partido.minuto, 29, Kit.TINTA, true)], 12))
 		_puntos.poner([partido.hechas, partido.total], "chances")
 	else:
 		_puntos.poner([partido.tanda.mios, partido.tanda.suyos], "tanda")
 
 
-func _num(t: String, color: Color) -> Label:
-	var n := Kit.titulo(t, 46, color)
-	n.autowrap_mode = TextServer.AUTOWRAP_OFF
-	return n
+## Un bloque del marcador, con los costados inclinados como los de la tele.
+func _tramo(fondo: Color, cosas: Array, lado: int) -> Control:
+	var p := PanelContainer.new()
+	var s := Kit.caja(fondo, 0, 0)
+	s.skew = Vector2(0.16, 0)
+	s.content_margin_left = lado
+	s.content_margin_right = lado
+	p.add_theme_stylebox_override("panel", s)
+	p.mouse_filter = MOUSE_FILTER_IGNORE
+	p.custom_minimum_size.y = 68
+	var f := Kit.fila(10, cosas)
+	for x: Control in cosas:
+		x.size_flags_vertical = SIZE_SHRINK_CENTER
+	p.add_child(f)
+	return p
+
+
+func _equipo(club: Dictionary, primero: bool) -> Control:
+	var e := Kit.escudo(club, 46)
+	var t := Kit.cifra(club.sigla, 34)
+	var p := _tramo(Kit.BLANCO, [e, t] if primero else [t, e], 12)
+	var s: StyleBoxFlat = p.get_theme_stylebox("panel")
+	s.border_color = Kit.legible(club)
+	s.border_width_bottom = 7
+	return p
 
 
 func _aviso(t: String, tono: String) -> void:
-	_grande.text = t
-	_grande.add_theme_font_size_override("font_size", 72 if tono == "rep" else (150 if t.length() < 8 else 100))
-	_grande.add_theme_color_override("font_color", {bien = Kit.LIMA, mal = Color.WHITE, rep = Color.WHITE}[tono])
-	if _anim:
-		_anim.kill()
-	_grande.pivot_offset = _grande.size / 2
-	_grande.modulate.a = 1.0
-	_grande.scale = Vector2.ONE * 0.6
-	_anim = create_tween()
-	_anim.tween_property(_grande, "scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	_anim.tween_interval(0.85)
-	_anim.tween_property(_grande, "modulate:a", 0.0, 0.25)
+	if tono == "rep":
+		_pasar_cinta(t, "", Kit.HONDO, Color.WHITE, 60, 0.9)
+		return
+	var gol := tono == "bien"
+	var dice := ""
+	if gol and juego.acc.get("que", "") == "remate":
+		dice = "%d km/h" % roundi(juego.acc.rapidez * 3.6)
+	_pasar_cinta(t, dice, Kit.SOL if gol else Kit.BLANCO, Kit.TINTA, 170 if gol and t.length() < 9 else 88, 1.25 if gol else 0.85)
 
 
 func _contar(t: String, minuto: int, tono: String) -> void:
-	for h in _relato.get_children():
+	_pasar_cinta(t, "Minuto %d" % minuto if minuto < 90 else "", {bien = Kit.SOL, mal = Kit.CORAL, rep = Kit.HONDO}[tono], Kit.TINTA if tono == "bien" else Color.WHITE, 56, 1.0)
+
+
+## Entra por la izquierda, se queda y sale por la derecha.
+func _pasar_cinta(t: String, dice: String, fondo: Color, tinta: Color, tam: int, queda: float) -> void:
+	for h in _cinta.get_children():
 		h.queue_free()
-	var fondo: Color = {bien = Kit.LIMA, mal = Kit.CORAL, rep = Kit.AZUL}[tono]
-	var letra := Kit.TINTA if tono == "bien" else Color.WHITE
-	_relato.add_theme_stylebox_override("panel", Kit.caja(fondo, 22, 28))
-	var l := Kit.medio(Kit.titulo(t, 46, letra))
-	l.custom_minimum_size.x = 540
-	var c := Kit.col(2, [l])
-	if minuto < 90:
-		c.add_child(Kit.medio(Kit.texto("Minuto %d" % minuto, 28, letra, true)))
-	_relato.add_child(c)
-	_relato.visible = true
-	var tw := create_tween()
-	tw.tween_interval(1.35)
-	tw.tween_callback(func(): _relato.visible = false)
+	if _anim:
+		_anim.kill()
+	var ancho := size.x
+	var c := Kit.col(0)
+	var titulo := Kit.medio(Kit.titulo(t, tam, tinta))
+	var dentro := Kit.col(-8, [titulo])
+	if dice != "":
+		dentro.add_child(Kit.medio(Kit.texto(dice, 34, tinta, true)))
+	var p := Kit.panel(fondo, 14, 0)
+	p.mouse_filter = MOUSE_FILTER_IGNORE
+	p.add_child(dentro)
+	var club := _club_mio()
+	for x in [Kit.franja(club, 20), p, Kit.franja(club, 20)]:
+		c.add_child(x)
+	c.custom_minimum_size.x = ancho + 200
+	c.size.x = ancho + 200
+	_cinta.add_child(c)
+	c.reset_size()
+	_cinta.rotation = -0.055
+	_cinta.position = Vector2(-ancho - 260, size.y * 0.27)
+	_cinta.visible = true
+	_anim = create_tween()
+	_anim.tween_property(_cinta, "position:x", -100.0, 0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_anim.tween_interval(queda)
+	_anim.tween_property(_cinta, "position:x", ancho + 60.0, 0.2).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	_anim.tween_callback(func(): _cinta.visible = false)
+
+
+func _club_mio() -> Dictionary:
+	if partido.modo == "camino":
+		return Camino.capitulo(partido.paso).club
+	if partido.modo == "carrera":
+		return Partida.club(partido.prox.mio)
+	return Partida.club() if Partida.hay_carrera() else Camino.capitulo(Partida.siguiente_nivel()).club
 
 
 func _pausar() -> void:
@@ -177,23 +198,34 @@ func _pausar() -> void:
 	get_tree().paused = false
 	juego.pausa = true
 	_pausa = ColorRect.new()
-	_pausa.color = Color(Kit.NOCHE, 0.8)
+	_pausa.color = Color(Kit.NOCHE, 0.72)
 	_pausa.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(_pausa)
+	var a: Dictionary = Partida.d.ajustes
+	var mudo := Kit.boton("", func(): pass, "nube", 30)
+	var pone := func(): mudo.text = "Hinchada: " + ("sí" if a.publico > 0.01 else "no")
+	pone.call()
+	mudo.pressed.connect(func():
+		a.publico = 0.0 if a.publico > 0.01 else 0.8
+		Partida.guardar()
+		pone.call())
 	var c := Kit.col(16, [
-		Kit.medio(Kit.titulo("Pausa", 72, Color.WHITE)),
-		Kit.boton("Seguir", _seguir, "fuerte", 38),
+		Kit.medio(Kit.titulo("Pausa", 72)),
+		Kit.boton("Seguir", _seguir, "fuerte", 42),
+		mudo,
 		Kit.boton("Salir", func():
 			juego.pausa = false
-			salir.emit(), "claro"),
+			salir.emit(), "nube"),
 	])
 	if partido.modo == "carrera":
-		c.add_child(Kit.medio(Kit.parrafo("Si salís, este partido vuelve a empezar.", 27, Color.WHITE)))
-	c.custom_minimum_size.x = 480
-	c.set_anchors_and_offsets_preset(PRESET_CENTER)
-	c.grow_horizontal = GROW_DIRECTION_BOTH
-	c.grow_vertical = GROW_DIRECTION_BOTH
-	_pausa.add_child(c)
+		c.add_child(Kit.medio(Kit.parrafo("Si salís, este partido vuelve a empezar.", 26)))
+	c.custom_minimum_size.x = 460
+	var p := Kit.panel(Kit.BLANCO, 32, 28)
+	p.add_child(c)
+	p.set_anchors_and_offsets_preset(PRESET_CENTER)
+	p.grow_horizontal = GROW_DIRECTION_BOTH
+	p.grow_vertical = GROW_DIRECTION_BOTH
+	_pausa.add_child(p)
 
 
 func _seguir() -> void:
@@ -213,26 +245,24 @@ class Puntos extends Control:
 	func poner(dato: Array, que: String) -> void:
 		_dato = dato
 		_que = que
-		custom_minimum_size = Vector2(200, 46 if que == "tanda" else 22)
+		custom_minimum_size = Vector2(200, 52 if que == "tanda" else 26)
 		queue_redraw()
 
 	func _draw() -> void:
 		match _que:
 			"fallos":
-				_hilera(range(_dato[1]).map(func(i): return 0 if i < _dato[0] else -1), 11, _dato[1])
+				_hilera(range(_dato[1]).map(func(i): return 0 if i < _dato[0] else -1), 13, _dato[1])
 			"chances":
-				_hilera(_dato[0], 11, _dato[1])
+				_hilera(_dato[0], 13, _dato[1])
 			"tanda":
-				_hilera(_dato[0], 11, maxi(5, _dato[0].size()))
-				_hilera(_dato[1], 35, maxi(5, _dato[1].size()))
+				_hilera(_dato[0], 13, maxi(5, _dato[0].size()))
+				_hilera(_dato[1], 39, maxi(5, _dato[1].size()))
 
 	func _hilera(v: Array, y: float, n: int) -> void:
-		var paso := minf(30.0, size.x / n)
+		var paso := minf(34.0, size.x / n)
 		var x := size.x / 2 - paso * (n - 1) / 2
 		for i in n:
 			var p := Vector2(x + i * paso, y)
 			var q: int = v[i] if i < v.size() else -1
-			if q < 0:
-				draw_arc(p, 8, 0, TAU, 20, Color(1, 1, 1, 0.55), 2.5, true)
-			else:
-				draw_circle(p, 9, Kit.LIMA if q else Kit.CORAL, true, -1, true)
+			draw_circle(p, 12, Kit.NOCHE, true, -1, true)
+			draw_circle(p, 9, Color(1, 1, 1, 0.45) if q < 0 else (Kit.VERDE.lightened(0.25) if q else Kit.CORAL), true, -1, true)

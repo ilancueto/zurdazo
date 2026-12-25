@@ -33,6 +33,7 @@ var azar := RandomNumberGenerator.new()
 var _puestos := []
 var _banderas := []
 var _pantallas: Array[Label3D] = []
+var _nombre := []
 var _cemento := Color("8f949c")
 
 
@@ -445,8 +446,8 @@ func _cartel_y_pantalla(cam: Array, d: float, h: float, con_techo: bool) -> void
 	var nombre := String(club.get("estadio", "")).to_upper()
 	var ancho := nombre.length() * 1.0 + 4.0
 	var tr := Transform3D(Basis(), Vector3(0, y, -9.0 - d + 0.25))
-	_bloque(Vector3(ancho, 2.7, 0.3), club.c1, tr)
-	_letras(nombre, 2.0, tinta * (0.75 if noche else 1.0), tr * Transform3D(Basis(), Vector3(0, 0, 0.2)))
+	_nombre = [_bloque(Vector3(ancho, 2.7, 0.3), club.c1, tr), null]
+	_nombre[1] = _letras(nombre, 2.0, tinta * (0.75 if noche else 1.0), tr * Transform3D(Basis(), Vector3(0, 0, 0.2)))
 	if nivel < 2:
 		return
 	var lado := 1.0 if azar.randf() < 0.5 else -1.0
@@ -456,7 +457,13 @@ func _cartel_y_pantalla(cam: Array, d: float, h: float, con_techo: bool) -> void
 	if not con_techo:
 		for q: float in [-3.5, 3.5]:
 			_bloque(Vector3(0.4, 4.0, 0.4), "5b626d", pt * Transform3D(Basis(), Vector3(q, -4.0, -0.1)))
-	_pantallas.append(_letras("", 2.5, Color("ffe27a"), pt * Transform3D(Basis(), Vector3(0, 0.3, 0.3))))
+	_pantallas.append(_letras("", 2.1, Color("ffe27a"), pt * Transform3D(Basis(), Vector3(0, 0.3, 0.3))))
+
+
+## Los menús lo esconden para que no se pelee con el título.
+func mostrar_nombre(si: bool) -> void:
+	for x: Node3D in _nombre:
+		x.visible = si
 
 
 func marcador(texto: String) -> void:
