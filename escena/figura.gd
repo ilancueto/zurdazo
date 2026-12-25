@@ -455,6 +455,14 @@ static func estirar_pierna(w: float) -> Dictionary:
 		bI = Vector3(-0.6, 0, -0.9), bD = Vector3(-0.6, 0, 0.9), baja = Vector3(0, -0.35, 0)}, w)
 
 
+## El que se tiró a barrer y quedó sentado en el pasto.
+static func derribado(t: float) -> Dictionary:
+	var mira := smoothstep(0.5, 1.1, t)
+	return {libre = Vector3.ONE, baja = Vector3(0, -0.83, 0), torso = Vector3(lerpf(0.75, 0.3, mira), 0, 0.1), cabeza = Vector3(lerpf(-0.5, -0.25, mira), 0, 0),
+		mI = Vector3(1.5, 0, -0.16), pI = Vector3(-0.12, 0, 0), mD = Vector3(1.75, 0, 0.3), pD = Vector3(-1.5, 0, 0), tI = Vector3(0.1, 0, 0), tD = Vector3(-0.3, 0, 0),
+		bI = Vector3(-0.75, 0, -0.45), bD = Vector3(-0.75, 0, 0.45), aI = Vector3(0.1, 0, 0), aD = Vector3(0.1, 0, 0)}
+
+
 static func bajon(t: float) -> Dictionary:
 	return mezcla(quieto(t), {torso = Vector3(-0.35, 0, 0), cabeza = Vector3(-0.5, 0, 0), bI = Vector3(2.5, 0, 0.55), bD = Vector3(2.5, 0, -0.55),
 		aI = Vector3(1.9, 0, 0.3), aD = Vector3(1.9, 0, -0.3)}, smoothstep(0.0, 0.45, t))

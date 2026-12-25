@@ -1,6 +1,6 @@
 # Zurdazo
 
-Juego de fútbol 3D: dibujás el tiro, el pase o la corrida con el dedo. Tiene dos modos: **Carrera**, con 400 equipos en 18 países, ascensos, copas y Mundial, y **El Camino**, 30 jugadas armadas a mano con tres estrellas cada una. La carrera empieza con una prueba de jugadores, y según el puntaje te ofrecen contrato tres clubes. Cada club tiene su estadio y su escudo. Si errás, rebobinás la jugada hasta antes de patear: 3 por partido (5 con la mejora Cinta larga), sin límite en El Camino. Todo es gratis: en la tienda, "Conseguir" quiere decir que ya es tuyo. Sin compras, publicidad, energía, cuentas ni servidor.
+Juego de fútbol 3D: dibujás el tiro, el pase (al pie o al espacio), la volea o la gambeta con el dedo. Tiene dos modos: **Carrera**, con 400 equipos en 18 países, ascensos, copas y Mundial, y **El Camino**, 30 jugadas armadas a mano con tres estrellas cada una. La carrera empieza con una prueba de jugadores, y según el puntaje te ofrecen contrato tres clubes. Cada club tiene su estadio y su escudo. Si errás, rebobinás la jugada hasta antes de patear: 3 por partido (5 con la mejora Cinta larga), sin límite en El Camino. Todo es gratis: en la tienda, "Conseguir" quiere decir que ya es tuyo. Sin compras, publicidad, energía, cuentas ni servidor.
 
 Hecho en Godot 4.8 con GDScript. Texturas, estadios, escudos y sonidos salen de los scripts de `herramientas/`. Lo que viene de afuera es libre:
 

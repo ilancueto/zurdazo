@@ -34,6 +34,7 @@ func _ready() -> void:
 		larga = [["centro2", c.centro], ["vitrina", c.vitrina], ["tabla2", c.tabla], ["finpartido", c.fin_partido.bind({favor = 3, contra = 1, goles = 2, asist = 1, xp = 90, fama = 6, gano = true, empato = false, penales = 0, trofeo = "Copa del País", subio = 1, prox = {rival = 3, local = true, mio = 1, tipo = "nacional"}, club = Partida.club(1)})]],
 		camino = [["camino", p.camino], ["paso", p.paso.bind(4)], ["fincamino", p.fin_camino.bind(fin)], ["paso25", p.paso.bind(25)]],
 		mundo = [["paises", u.paises], ["liga", u.liga], ["club", u.club.bind(1, u.liga)], ["editar", u.editar.bind(38, u.liga)], ["simbolos", u.simbolos.bind(38, u.liga)], ["tienda", m.vestuario.tienda]],
+		equipo = [["salida", m.ir_partido], ["espacio", m.ir_partido], ["gambeta", m.ir_partido], ["centro", m.ir_partido], ["foto", c.fin_partido.bind({favor = 2, contra = 1, goles = 1, asist = 1, xp = 60, fama = 4, gano = true, empato = false, penales = 0, trofeo = "", subio = 0, prox = {rival = 3, local = true, mio = 1, tipo = "liga"}, club = Partida.club(1)})]],
 		juego = [["nivel5", m.ir_camino.bind(4)], ["nivel25", m.ir_camino.bind(24)], ["partido", m.ir_partido], ["presenta", m.ir_partido], ["gol", m.ir_partido]],
 	}
 	for x: Array in grupos[a[1]]:
@@ -41,13 +42,13 @@ func _ready() -> void:
 			m._sacar_hud()
 			m.partido.modo = ""
 			x[1].call()
-		elif a[1] == "juego":
+		elif a[1] in ["juego", "equipo"] and x[0] != "foto":
 			m._sacar_hud()
 			x[1].call()
 		else:
 			m.ir(x[1])
 		RenderingServer.render_loop_enabled = false # sólo se dibuja el cuadro de la foto
-		for k in ({partido = 620, presenta = 60, gol = 640, nivel5 = 130, nivel25 = 130}.get(x[0], 45)):
+		for k in ({partido = 620, presenta = 60, gol = 640, nivel5 = 130, nivel25 = 130, salida = 250, espacio = 380, gambeta = 380, centro = 380}.get(x[0], 45)):
 			await get_tree().process_frame
 		if x[0] == "gol":
 			# Un remate que termina en gol, en el momento del cartel.
@@ -59,6 +60,31 @@ func _ready() -> void:
 				await get_tree().process_frame
 			for k in 32:
 				await get_tree().process_frame
+		if x[0] in ["espacio", "gambeta", "centro"]:
+			var j: Juego = m.juego
+			var dado := RandomNumberGenerator.new()
+			for n in 200:
+				dado.seed = n + 5
+				var s := Jugada.situacion("jugada", 0.4, dado)
+				if s.has("centro") == (x[0] == "centro"):
+					j.preparar(s)
+					break
+			while j.estado != Juego.ESPERA:
+				await get_tree().process_frame
+			for k in 14:
+				await get_tree().process_frame
+			var pies := j.pelota.position
+			var meta: Vector3 = pies + (j.rivales[0].pos - pies).normalized() * 5.0 + Vector3(2.0, 0, 0)
+			if x[0] != "gambeta":
+				meta = j.gente[2].pos + Vector3(2.5, 0, -3.5)
+			var de := j.camara.unproject_position(pies)
+			var hasta := j.camara.unproject_position(meta * Vector3(1, 0, 1))
+			j._dibujando = true
+			j._desde_ms = Time.get_ticks_msec() - (150 if x[0] == "centro" else 420)
+			j._puntos = PackedVector2Array()
+			for k in 21:
+				j._puntos.append(de.lerp(hasta, k / 20.0) + Vector2(sin(k / 20.0 * PI) * 26.0, 0))
+			j._previa()
 		RenderingServer.render_loop_enabled = true
 		await get_tree().process_frame
 		await RenderingServer.frame_post_draw

@@ -389,6 +389,7 @@ func fin_partido(r: Dictionary) -> void:
 		Sonido.toca("logro")
 		Sonido.toca("gol")
 	m.posar(Tienda.COSAS[Partida.d.usa.festejos].pose if r.gano else "quieto", Juego.ropa_mia(r.club, Partida.c.jugador))
+	m.plantel(r.club, r.gano or r.trofeo != "")
 	var c: VBoxContainer = m.bandeja("", Callable(), 0.62, r.club)
 	var rival := Partida.club(r.prox.rival)
 	c.add_child(Kit.medio(Kit.titulo("¡Campeón!" if r.trofeo != "" else ("Ganaste" if r.gano else ("Empate" if r.empato else "Perdiste")), 74, Kit.AZUL if r.gano or r.trofeo != "" else Kit.CORAL)))

@@ -102,6 +102,7 @@ func posar(pose := "quieto", ropa := {}) -> void:
 	_vista = "jugador"
 	_pose = pose
 	juego.cancha.desde_el_aire(false)
+	_sacar_plantel()
 	if modelo:
 		modelo.queue_free()
 	if ropa.is_empty():
@@ -119,6 +120,7 @@ func sin_modelo() -> void:
 	juego.camara.h_offset = 0.0
 	juego.camara.v_offset = 0.0
 	juego.cancha.estadio.mostrar_nombre(true)
+	_sacar_plantel()
 	if modelo:
 		modelo.queue_free()
 		modelo = null
@@ -153,6 +155,7 @@ func _process(dt: float) -> void:
 
 
 func _ver_modelo(cam: Camera3D) -> void:
+	_ver_plantel()
 	modelo.poner(Figura.quieto(_t) if _pose in ["quieto", "espalda"] else Figura.festejo(_pose, fmod(_t, 3.0)))
 	modelo.rotation.y = PI + 0.35 + sin(_t * 0.5) * 0.3 + (PI if _pose == "espalda" else 0.0)
 	cam.keep_aspect = Camera3D.KEEP_HEIGHT
@@ -406,8 +409,41 @@ func ir_partido() -> void:
 	_presentar()
 
 
+var _foto: Array = [] ## el plantel detrás tuyo en la pantalla del final
+
+
+## El equipo entero atrás: a los saltos si ganaron, mirando el piso si no.
+func plantel(club: Dictionary, contento: bool) -> void:
+	var lugares := [Vector3(-0.95, 0, -0.9), Vector3(0.95, 0, -0.8), Vector3(-0.45, 0, -1.7), Vector3(0.5, 0, -1.8), Vector3(-1.6, 0, -1.9), Vector3(1.65, 0, -1.7)]
+	for i in lugares.size():
+		var f := Figura.new(juego._otro(club, juego._numeros()[i]))
+		f.position = Vector3(0, 0, 14) + lugares[i]
+		f.rotation.y = PI - lugares[i].x * 0.25
+		f.set_meta("contento", contento)
+		add_child(f)
+		_foto.append(f)
+
+
+func _ver_plantel() -> void:
+	for i in _foto.size():
+		var f: Figura = _foto[i]
+		if f.get_meta("contento"):
+			f.poner(Figura.festejo(["saltitos", "brazos"][i % 2], _t + i * 0.37))
+			f.gesto("grito")
+		else:
+			f.poner(Figura.lamento([1, 2, 3, 1, 1, 2][i], 1.0 + _t * 0.3))
+			f.gesto("pena")
+
+
+func _sacar_plantel() -> void:
+	for f in _foto:
+		f.queue_free()
+	_foto.clear()
+
+
 var _presenta := -1.0 ## segundos de la presentación; negativo si no hay
-const PRESENTA := 5.2
+const PRESENTA := 6.0
+var _filas: Array = [] ## los equipos saliendo a la cancha
 
 
 ## Vuelo sobre el estadio con el nombre y los dos equipos. Se saltea tocando.
@@ -447,6 +483,8 @@ func _presentar() -> void:
 	lugar.offset_top = 90
 	for y: Control in p.find_children("*", "Control", true, false):
 		y.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	juego.soltar_salida(_filas)
+	_filas = juego.salida(mio if x.local else juego.rival, juego.rival if x.local else mio, x.local)
 	if DisplayServer.get_name() == "headless":
 		_presenta = PRESENTA
 
@@ -458,20 +496,19 @@ func _ver_presentacion(dt: float) -> void:
 	cam.v_offset = 0.0
 	cam.h_offset = 0.0
 	cam.keep_aspect = Camera3D.KEEP_WIDTH if vertical() else Camera3D.KEEP_HEIGHT
-	if u < 0.55:
+	if u < 0.42:
 		# Por afuera, girando y bajando.
-		var w := u / 0.55
+		var w := u / 0.42
 		var a := lerpf(2.3, 1.25, w)
 		cam.fov = 42.0
 		cam.transform = Transform3D(Basis(), Vector3(sin(a) * 235, lerpf(150, 95, w), 52.5 + cos(a) * 250)).looking_at(Vector3(0, 6, 52.5))
 	else:
 		juego.cancha.desde_el_aire(false)
-		# Adentro, a ras de las tribunas y hacia el arco.
-		var w := smoothstep(0.0, 1.0, (u - 0.55) / 0.45)
-		cam.fov = 58.0
-		cam.transform = Transform3D(Basis(), Vector3(lerpf(22, 0, w), lerpf(20, 6, w), lerpf(88, 36, w))).looking_at(Vector3(0, lerpf(6, 3.5, w), 0))
+		if _filas.size():
+			juego.caminata(_filas, (u - 0.42) * PRESENTA, dt)
 	if u >= 1.0:
 		_presenta = -1.0
+		juego.soltar_salida(_filas)
 		cam.keep_aspect = Camera3D.KEEP_HEIGHT
 		if pantalla:
 			pantalla.queue_free()
@@ -552,6 +589,10 @@ func _espiar() -> void:
 			while o.botones.has(clave):
 				clave += "+"
 			o.botones[clave] = [r.x, r.y]
+	if str(JavaScriptBridge.eval("window.zurdazo_orden||''", true)) == "partido":
+		JavaScriptBridge.eval("window.zurdazo_orden=''", true)
+		Partida.empezar({nombre = "Lauti Bravo", numero = 10, piel = 1, pelo = 0, peinado = "jopo", barba = 1, cara = 0, pais = "Argentina"}, 60)
+		ir_partido()
 	if str(JavaScriptBridge.eval("window.zurdazo_orden||''", true)) == "tanda" and partido.modo == "carrera":
 		JavaScriptBridge.eval("window.zurdazo_orden=''", true)
 		partido.prox.tipo = "nacional"

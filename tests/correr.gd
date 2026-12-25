@@ -236,13 +236,30 @@ func _acciones() -> void:
 		ok(va.camino[i].distance_to(va.camino[i - 1]) < 0.16, "conduciendo la pelota no salta")
 	ok(Jugada.conducir(a, Vector3(0, 0, 17), at, [{pos = Vector3(0, 0, 18)}]).corta == 0, "conducir contra un rival la pierde")
 	ok(Jugada.conducir(a, Vector3(0, 0, 17), at, [{pos = Vector3(4, 0, 18)}]).corta == -1, "conducir libre funciona")
+	# Al espacio: es una carrera entre el compañero y los rivales.
+	var corre := Vector3(6, 0, 15)
+	var hueco := Vector3(5, 0, 9)
+	var esp := Jugada.pase(a, hueco, recto, at, [], 0.2, corre)
+	ok(esp.corta == -1 and Vector2(esp.camino[-1].x - corre.x, esp.camino[-1].z - corre.z).length() <= Jugada.llega_amigo(esp.t_final) + 0.01, "el compañero llega a tiempo al pase al espacio")
+	ok(Jugada.pase(a, hueco, recto, at, [{pos = Vector3(5, 0, 9.5)}], 0.2, corre).corta == 0, "si en el hueco hay un rival, es de él")
+	ok(Jugada.pase(a, Vector3(-20, 0, 3), recto, at, [], 0.2, Vector3(25, 0, 25)).corta == -2, "si no llega nadie, se va larga")
+	ok(Jugada.quien_llega(hueco, [Vector3.ZERO, corre, Vector3(-9, 0, 9)], 0) == 1, "va el que está más cerca")
+	var cen := Jugada.pase(Vector3(19, 0.11, 11), Vector3(-1, 0, 9), {curva = 0.0, potencia = 0.9}, at, [], 0.2, Vector3(-3, 0, 11))
+	ok(Jugada.es_volea(cen) and Jugada.recibir(cen).y > 0.3, "el centro cae para la volea: %.2f" % cen.camino[-1].y)
+	var gam := Jugada.conducir(a, Vector3(2, 0, 14), at, [{pos = Vector3(-0.9, 0, 17)}])
+	ok(gam.corta == -1 and gam.pasados.has(0), "pasar cerca de un rival es gambeta")
+	ok(Jugada.presion(a, [{pos = Vector3(0, 0, 19), fuera = true}]) > 50.0, "el gambeteado no presiona más")
+	var boca := {c1 = "003087", c2 = "f9e300", dibujo = 0}
+	var tira := {c1 = "ffffff", c2 = "1d9e4b", dibujo = 1}
+	ok(Equipos.alternativa({c1 = "ffffff", c2 = "1d9e4b", dibujo = 0}, tira).c1 != "ffffff", "blanca contra bastones blancos: cambia")
+	ok(Equipos.alternativa(boca, tira) == tira, "si no se confunden, no cambia nadie")
 	var azar := _azar(9)
 	for tipo in ["jugada", "libre", "penal", "mano", "practica"]:
 		for i in 200:
 			var s := Jugada.situacion(tipo, azar.randf(), azar)
-			ok(s.pelota.z > 10 and absf(s.pelota.x) < 20, "situación %s dentro de la cancha" % tipo)
+			ok(s.pelota.z > 8.5 and absf(s.pelota.x) < 22, "situación %s dentro de la cancha" % tipo)
 			if tipo == "jugada":
-				ok(s.amigos.size() >= 1, "la jugada tiene compañeros")
+				ok(s.amigos.size() >= 3 and s.rivales.size() >= 4, "la jugada tiene gente: %d y %d" % [s.amigos.size(), s.rivales.size()])
 				ok(Jugada.presion(s.pelota, s.rivales) > 2.0, "no empieza ya presionado: %.2f" % Jugada.presion(s.pelota, s.rivales))
 
 

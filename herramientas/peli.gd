@@ -2,7 +2,7 @@ extends Node
 ## Una jugada entera cuadro por cuadro en una hoja.
 ## godot --path . --fixed-fps 60 res://herramientas/peli.tscn -- salida.png caso cada_cuántos_cuadros lado|juego [semilla]
 ## vista "rep": solo la repetición.
-## Casos: atajada, gol, libre, globo, pase, corte, correr, mano, penal, rebobina
+## Casos: atajada, gol, libre, globo, pase, corte, correr, mano, penal, rebobina, espacio, volea, gambeta, ellos, mio
 var j := Juego.new()
 var a: PackedStringArray
 var caso := ""
@@ -25,14 +25,17 @@ func _ready() -> void:
 	Partida.d.ajustes.repeticiones = true
 	var mio: Dictionary = Partida.club_libre(24)
 	var otro: Dictionary = Partida.club_libre(1)
-	j.vestir(Juego.ropa_mia(mio, {numero = 10, peinado = "jopo", barba = 1}), Juego.alternativa(mio, otro))
+	j.vestir(Juego.ropa_mia(mio, {numero = 10, peinado = "jopo", barba = 1}), Equipos.alternativa(mio, otro))
 	j.cancha.armar(mio, 0, otro)
 	var azar := RandomNumberGenerator.new()
 	azar.seed = int(a[4]) if a.size() > 4 else 11
 	j.azar.seed = 3
 	j.rebobinadas = 1 if caso == "rebobina" else 0
 	j.fallada.connect(func(_r): fallo = true)
-	j.preparar(Jugada.situacion({libre = "libre", globo = "libre", pase = "jugada", corte = "jugada", correr = "jugada", mano = "mano", penal = "penal"}.get(caso, "practica"), 0.35, azar))
+	j.preparar(Jugada.situacion({libre = "libre", globo = "libre", pase = "jugada", corte = "jugada", correr = "jugada", espacio = "jugada", volea = "jugada", gambeta = "jugada", mano = "mano", penal = "penal"}.get(caso, "practica"), 0.35, azar))
+	if caso in ["ellos", "mio"]:
+		j.gol_ajeno(caso == "ellos", azar)
+		k = 1
 	if a[3] == "lado":
 		lateral = Camera3D.new()
 		add_child(lateral)
@@ -58,6 +61,10 @@ func _tirar() -> void:
 			if jugo == 0:
 				que = {que = "pase", a = 1, destino = j.gente[1].pos}
 				trazo.potencia = 0.45
+	if jugo == 0 and caso in ["espacio", "volea", "gambeta"]:
+		_buscar(que, trazo)
+		jugo += 1
+		return
 	var quiere: String = {atajada = "atajada", rebobina = "atajada", gol = "gol", corte = "cortado", pase = "pase"}.get(caso, "")
 	for i in 60:
 		j.jugar(que, trazo)
@@ -70,6 +77,30 @@ func _tirar() -> void:
 			trazo.potencia = fposmod(trazo.potencia + 0.13, 0.9)
 	jugo += 1
 	print(caso, " ", que.que, ": ", j.acc.resultado, " tarda ", snappedf(j.acc.t_final, 0.01), " ", j.acc.get("rapidez", 0.0) * 3.6)
+
+
+## Prueba lugares hasta que sale lo que se quiere ver.
+func _buscar(que: Dictionary, trazo: Dictionary) -> void:
+	var p := j.pelota.position * Vector3(1, 0, 1)
+	var dado := RandomNumberGenerator.new()
+	for i in 400:
+		trazo.potencia = 0.9 if caso == "volea" else 0.4
+		if caso == "gambeta":
+			que.que = "conducir"
+			que.destino = p + Vector3(dado.randf_range(-6, 6), 0, dado.randf_range(-6, -2)).limit_length(6.5)
+		else:
+			que.que = "pase"
+			que.destino = Vector3(dado.randf_range(-14, 14), 0, dado.randf_range(5, p.z - 3))
+			que.a = Jugada.quien_llega(que.destino, j.gente.map(func(g): return g.pos), 0)
+			if que.a < 0 or j.gente[que.a].pos.distance_to(que.destino) < 4.0:
+				continue
+		var antes: Array = j.gente.map(func(g): return g.pos)
+		j.jugar(que, trazo)
+		if j.acc.corta == -1 and (caso == "espacio" or (caso == "volea" and Jugada.es_volea(j.acc)) or j.acc.get("pasados", {}).size() > 0):
+			print(caso, " ", j.acc.t_final, " ", que)
+			return
+		for g in j.gente.size():
+			j.gente[g].pos = antes[g]
 
 
 func _process(_dt: float) -> void:
@@ -90,7 +121,7 @@ func _process(_dt: float) -> void:
 		lateral.look_at(foco)
 	if j.estado == Juego.ESPERA:
 		desde += 1
-		if desde == (3 if a[3] == "lado" else 20) and jugo < (2 if caso in ["pase", "correr"] else 1):
+		if desde == (3 if a[3] == "lado" else 20) and jugo < (2 if caso in ["pase", "correr", "espacio", "volea", "gambeta"] else 1):
 			desde = 0
 			_tirar()
 	elif j.estado == Juego.DECIDE and caso == "rebobina" and fallo:

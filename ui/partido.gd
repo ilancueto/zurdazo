@@ -92,7 +92,7 @@ static func vestir_carrera(j: Juego, p: Dictionary) -> void:
 	var otro := Partida.club(p.rival)
 	var hora := 2 if p.tipo != "liga" else absi(hash([Partida.c.temporada, Partida.c.fecha])) % 3
 	Sonido.club = mio.nombre
-	j.vestir(Juego.ropa_mia(mio, Partida.c.jugador), Juego.alternativa(mio, otro))
+	j.vestir(Juego.ropa_mia(mio, Partida.c.jugador), Equipos.alternativa(mio, otro))
 	j.cancha.armar(sede(p), hora, otro if p.local else mio)
 
 
@@ -106,7 +106,7 @@ func arrancar_camino(n: int) -> void:
 	var c := Camino.capitulo(n)
 	juego.cancha.armar(c.club, c.hora, c.otro)
 	Sonido.club = c.club.nombre
-	juego.vestir(Juego.ropa_mia(c.club, Partida.c.jugador if Partida.hay_carrera() else {peinado = "jopo"}), Juego.alternativa(c.club, c.otro))
+	juego.vestir(Juego.ropa_mia(c.club, Partida.c.jugador if Partida.hay_carrera() else {peinado = "jopo"}), Equipos.alternativa(c.club, c.otro))
 	Sonido.toca("silbato")
 	juego.preparar(Camino.situacion(n))
 	cambio.emit()
@@ -192,22 +192,13 @@ func tramo() -> void:
 		hasta = 90
 	var r := azar.randf()
 	if r < s.ellos:
-		contra += 1
 		minuto = azar.randi_range(minuto + 1, maxi(minuto + 1, hasta - 1))
 		cambio.emit()
-		Sonido.toca("bronca")
-		_hinchada(6.0)
-		relato.emit("Gol de " + Partida.club(prox.rival).nombre, minuto, "mal", "")
-		await _pausa(1.7)
+		await _gol_ajeno(true)
 	elif r < s.ellos + s.nosotros:
-		favor += 1
 		minuto = azar.randi_range(minuto + 1, maxi(minuto + 1, hasta - 1))
 		cambio.emit()
-		Sonido.toca("gol")
-		juego.cancha.euforia(1.4)
-		_hinchada(3.0)
-		relato.emit("¡Gol de un compañero!", minuto, "bien", "")
-		await _pausa(1.7)
+		await _gol_ajeno(false)
 	if not vivo():
 		return
 	minuto = hasta
@@ -225,6 +216,29 @@ func tramo() -> void:
 		tipo = "penal"
 	_sit = Jugada.situacion(tipo, Partida.dificultad(prox.rival), azar)
 	juego.preparar(_sit)
+
+
+## Los goles que no hacés vos también se ven.
+func _gol_ajeno(de_ellos: bool) -> void:
+	juego.gol_ajeno(de_ellos, azar)
+	while vivo():
+		var que: String = await juego.escena
+		if que == "fin":
+			return
+		if not vivo():
+			return
+		if de_ellos:
+			contra += 1
+			Sonido.toca("bronca")
+			_hinchada(6.0)
+			relato.emit("Gol de " + Partida.club(prox.rival).nombre, minuto, "mal", "")
+		else:
+			favor += 1
+			Sonido.toca("gol")
+			juego.cancha.euforia(1.4)
+			_hinchada(3.0)
+			relato.emit("¡Gol de un compañero!", minuto, "bien", "")
+		cambio.emit()
 
 
 ## La tribuna canta según cómo va el partido.
@@ -383,6 +397,7 @@ func abandonar() -> void:
 	adelanto = 0
 	modo = ""
 	tanda = {}
+	juego._fin_escena()
 	juego.at_fijo = {}
 	juego.estado = Juego.NADA
 	juego.limpiar()

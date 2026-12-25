@@ -76,6 +76,10 @@ static func situacion(n: int) -> Dictionary:
 			s.rivales.append({pos = Vector3(r[0], 0, r[1])})
 	if x[3] == "penal":
 		s.arquero.adivina = lerpf(0.36, 0.62, x[8])
+	if n >= 6: # en el potrero juegan los que hay
+		var dado := RandomNumberGenerator.new()
+		dado.seed = s.semilla
+		s.fondo = Jugada.fondo(s, dado)
 	return s
 
 

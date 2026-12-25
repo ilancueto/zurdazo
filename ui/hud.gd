@@ -27,6 +27,7 @@ func _ready() -> void:
 	var dibujo := DibujoTrazo.new()
 	add_child(dibujo)
 	juego.dibujo = dibujo
+	dibujo.juego = juego
 	var arriba := Kit.fila(12)
 	arriba.set_anchors_and_offsets_preset(PRESET_TOP_WIDE)
 	arriba.offset_left = 20

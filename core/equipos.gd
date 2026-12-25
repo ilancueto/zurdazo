@@ -537,3 +537,49 @@ static func buscar(nombre: String) -> int:
 		if _todos[i].nombre == nombre:
 			return i
 	return -1
+
+
+# --- Camisetas que no se confunden ---
+
+static func _lejos_de(a: String, b: String) -> float:
+	var x := Color(a)
+	var y := Color(b)
+	return Vector3(x.r - y.r, x.g - y.g, x.b - y.b).length()
+
+
+## Los colores que ocupan buena parte de la camiseta: uno si es lisa, dos si es a bastones, aros o mitades.
+static func _se_ven(club: Dictionary) -> Array:
+	return [club.c1] if int(club.get("dibujo", 0)) in [0, 9] else [club.c1, club.c2]
+
+
+static func _parecido(unos: Array, otros: Array) -> float:
+	var menor := 9.0
+	for a: String in unos:
+		for b: String in otros:
+			menor = minf(menor, _lejos_de(a, b))
+	return menor
+
+
+## Si las dos camisetas se confunden, el rival usa la alternativa: lisa, con uno de sus colores si alcanza para distinguirse.
+static func alternativa(mio: Dictionary, otro: Dictionary) -> Dictionary:
+	var yo := _se_ven(mio)
+	if _parecido(yo, _se_ven(otro)) > 0.42:
+		return otro
+	var out := otro.duplicate()
+	out.escudo = otro # la camiseta cambia; el escudo no
+	for k in Liga.EXTRAS:
+		out.erase(k)
+	out.dibujo = 0
+	out.c1 = ""
+	for c: String in [otro.c2, otro.c1]:
+		if _parecido(yo, [c]) > 0.6:
+			out.c1 = c
+			break
+	if out.c1 == "":
+		var mayor := -1.0
+		for c: String in ["f4f4f0", "20222a", "e23b2e", "ffd23f", "3dc4ff"]:
+			if _parecido(yo, [c]) > mayor:
+				mayor = _parecido(yo, [c])
+				out.c1 = c
+	out.c2 = otro.c1 if _lejos_de(otro.c1, out.c1) > 0.4 else (otro.c2 if _lejos_de(otro.c2, out.c1) > 0.4 else ("20222a" if Color(out.c1).get_luminance() > 0.5 else "f4f4f0"))
+	return out

@@ -27,6 +27,8 @@ static func lanzar(pelota: Vector3, destino: Vector3, trazo: Dictionary, at: Dic
 static func remate(pelota: Vector3, destino: Vector3, trazo: Dictionary, at: Dictionary, arquero: Dictionary, base: Vector3, rivales: Array, azar: RandomNumberGenerator) -> Dictionary:
 	# El pie falla en ángulo: el mismo error se abre más cuanto más lejos y más fuerte.
 	var dedo := lerpf(0.52, 0.09, clampf(at.precision / 95.0, 0.0, 1.0)) * (0.35 + 0.8 * float(trazo.potencia)) * clampf(pelota.distance_to(destino) / 16.0, 0.7, 2.0)
+	if pelota.y > 0.3:
+		dedo *= 1.15 # de volea es más difícil acomodar el pie
 	var hacia := destino + Vector3(azar.randfn(0, dedo), azar.randfn(0, dedo * 0.6), 0)
 	hacia.y = maxf(Vuelo.RADIO, hacia.y)
 	var b := lanzar(pelota, hacia, trazo, at)
@@ -178,8 +180,9 @@ static func es_alto(largo: float, potencia: float) -> bool:
 	return largo > 21.0 or (largo > 11.0 and potencia > 0.72)
 
 
-## Pase: por abajo rueda de verdad; por arriba pasa sobre los rivales. Devuelve quién corta (-1 si llega).
-static func pase(pelota: Vector3, destino: Vector3, trazo: Dictionary, at: Dictionary, rivales: Array, reaccion: float) -> Dictionary:
+## Pase: por abajo rueda de verdad; por arriba pasa sobre los rivales. Devuelve quién corta (-1 si llega, -2 si se va larga).
+## Con `receptor` es una carrera: la pelota sigue hasta que alguno la alcanza.
+static func pase(pelota: Vector3, destino: Vector3, trazo: Dictionary, at: Dictionary, rivales: Array, reaccion: float, receptor := Vector3.INF) -> Dictionary:
 	var recta := Vector3(destino.x - pelota.x, 0, destino.z - pelota.z)
 	var largo := maxf(0.6, recta.length())
 	var dir := recta.normalized()
@@ -189,44 +192,112 @@ static func pase(pelota: Vector3, destino: Vector3, trazo: Dictionary, at: Dicti
 	var alza := lerpf(0.74, 0.44, clampf((largo - 11.0) / 20.0, 0.0, 1.0)) if alto else 0.0
 	# Al pie y a buena velocidad: llega todavía a 25-50 km/h.
 	var llega: float = lerpf(7.0, 11.0 + 0.04 * at.pase, trazo.potencia)
-	# Tiro de prueba: corrige rumbo y fuerza hasta llegar justo.
-	var rapidez := sqrt(largo * G_PASE / sin(2.0 * alza)) if alto else sqrt(llega * llega + 2.0 * 2.2 * largo)
-	var desvio := 0.0
-	var b: Vuelo.Bola
-	var pasos := 0
-	for intento in 14:
-		b = _pelota_pase(pelota, dir, desvio, alza, rapidez, giro)
-		pasos = 0
-		while pasos < 600 and (b.p - pelota).dot(dir) < largo and not (alto and pasos > 12 and b.p.y <= Vuelo.RADIO + 0.01):
-			Vuelo.paso(b)
-			pasos += 1
-		var hecho := (b.p - pelota).dot(dir)
-		desvio += (b.p - pelota).dot(derecha) / largo
-		if alto:
-			rapidez *= clampf(sqrt(largo / maxf(0.5, hecho + b.p.y * 1.2)), 0.8, 1.25)
-		elif hecho < largo:
-			rapidez *= 1.12
-		else:
-			rapidez += (llega - b.v.length()) * 0.5
-	b = _pelota_pase(pelota, dir, desvio, alza, rapidez, giro)
+	var necesita := 0.0
+	if receptor != Vector3.INF:
+		necesita = tarda_amigo(Vector2(receptor.x - destino.x, receptor.z - destino.z).length())
+	var tiro := {}
+	for freno: float in [1.0, 0.75, 0.55, 0.38]:
+		# Al espacio se le baja la fuerza para que el compañero la alcance.
+		tiro = _apuntar_pase(pelota, dir, derecha, largo, alto, alza, llega * freno, giro)
+		if alto or tiro.pasos * Vuelo.PASO >= necesita:
+			break
+	var b := _pelota_pase(pelota, dir, tiro.desvio, alza, tiro.rapidez, giro)
 	var camino := PackedVector3Array([b.p])
 	var giros := PackedVector4Array([_v4(b.q)])
 	var corta := -1
-	for i in pasos:
+	var pasos: int = tiro.pasos
+	var tope := pasos if receptor == Vector3.INF else pasos + 300
+	var i := 0
+	while i < tope:
+		i += 1
 		Vuelo.paso(b)
 		camino.append(b.p)
 		giros.append(_v4(b.q))
 		var u := (b.p - pelota).dot(dir) / largo
 		if b.p.y < 1.95:
 			for j in rivales.size():
-				var puede := llega_rival(b.t, reaccion)
+				if rivales[j].get("fuera", false):
+					continue
+				var puede := llega_rival(b.t, reaccion, 2.6 if i <= pasos else 6.0)
 				var q: Vector3 = rivales[j].pos
-				if Vector2(q.x - b.p.x, q.z - b.p.z).length() < puede and u > 0.06 and u < 0.93:
+				if Vector2(q.x - b.p.x, q.z - b.p.z).length() < puede and u > 0.06 and (u < 0.93 or i > pasos):
 					corta = j
 					break
 		if corta >= 0:
 			break
-	return {camino = camino, giros = giros, corta = corta, alto = alto, t_final = (camino.size() - 1) * Vuelo.PASO, resultado = "pase" if corta < 0 else "cortado"}
+		if receptor != Vector3.INF and i >= pasos * 0.96:
+			var falta := Vector2(receptor.x - b.p.x, receptor.z - b.p.z).length()
+			if falta <= llega_amigo(b.t) and b.p.y < 1.0:
+				break
+			if b.p.z < 0.3 or absf(b.p.x) > 34.0 or i == tope:
+				corta = -2
+				break
+	return {camino = camino, giros = giros, corta = corta, alto = alto, t_final = (camino.size() - 1) * Vuelo.PASO, resultado = "pase" if corta == -1 else ("cortado" if corta >= 0 else "larga")}
+
+
+## Tiro de prueba: corrige rumbo y fuerza hasta llegar justo.
+static func _apuntar_pase(pelota: Vector3, dir: Vector3, derecha: Vector3, largo: float, alto: bool, alza: float, llega: float, giro: Vector3) -> Dictionary:
+	var rapidez := sqrt(largo * G_PASE / sin(2.0 * alza)) if alto else sqrt(llega * llega + 2.0 * 2.2 * largo)
+	var desvio := 0.0
+	var pasos := 0
+	for intento in 14:
+		var b := _pelota_pase(pelota, dir, desvio, alza, rapidez, giro)
+		pasos = 0
+		# Los centros bajan hasta la altura del botín: quedan para la volea.
+		while pasos < 600 and (b.p - pelota).dot(dir) < largo and not (alto and b.v.y < 0.0 and b.p.y <= VOLEA):
+			Vuelo.paso(b)
+			pasos += 1
+		var hecho := (b.p - pelota).dot(dir)
+		desvio += (b.p - pelota).dot(derecha) / largo
+		if alto:
+			rapidez *= clampf(sqrt(largo / maxf(0.5, hecho + maxf(0.0, b.p.y - VOLEA) * 1.2)), 0.8, 1.25)
+		elif hecho < largo:
+			rapidez *= 1.12
+		else:
+			rapidez += (llega - b.v.length()) * 0.5
+	return {desvio = desvio, rapidez = rapidez, pasos = pasos}
+
+
+const VOLEA := 0.55 ## a qué altura queda un centro para pegarle sin que pique
+
+
+## Cuánto recorre un compañero que ya viene en movimiento.
+static func llega_amigo(t: float) -> float:
+	return 0.5 + (4.0 * t + 1.5 * t * t if t < 1.0 else 5.5 + 7.0 * (t - 1.0))
+
+
+static func tarda_amigo(largo: float) -> float:
+	var d := maxf(0.0, largo - 0.5)
+	return (sqrt(16.0 + 6.0 * d) - 4.0) / 3.0 if d < 5.5 else 1.0 + (d - 5.5) / 7.0
+
+
+## Qué compañero (sin contar a `dueno`) llega antes a un lugar. -1 si a todos les queda lejos.
+static func quien_llega(destino: Vector3, amigos: Array, dueno: int) -> int:
+	var mejor := -1
+	var menor := 15.0
+	for i in amigos.size():
+		if i == dueno:
+			continue
+		var d := Vector2(amigos[i].x - destino.x, amigos[i].z - destino.z).length()
+		# Los que tienen que volver arrancan de espaldas.
+		d += 3.0 if destino.z > amigos[i].z + 2.0 else 0.0
+		if d < menor:
+			menor = d
+			mejor = i
+	return mejor
+
+
+## Cómo queda la pelota después de recibir: la volea se pega en el aire; si no, el primer toque la acomoda.
+static func recibir(r: Dictionary) -> Vector3:
+	var p: Vector3 = r.camino[-1]
+	if es_volea(r):
+		return p
+	return primer_toque(p)
+
+
+static func es_volea(r: Dictionary) -> bool:
+	var p: Vector3 = r.camino[-1]
+	return r.get("alto", false) and r.corta == -1 and p.y > 0.3 and Vector2(p.x, p.z).length() < 19.0
 
 
 const G_PASE := 11.5
@@ -263,6 +334,7 @@ static func conducir(pelota: Vector3, destino: Vector3, at: Dictionary, rivales:
 	var corta := -1
 	var gambeta := clampf(at.gambeta / 99.0, 0.0, 1.0)
 	var margen := lerpf(1.15, 0.6, gambeta)
+	var cerca := {}
 	for i in pasos + 1:
 		var u := float(i) / pasos
 		# Arranca y frena suave.
@@ -279,12 +351,25 @@ static func conducir(pelota: Vector3, destino: Vector3, at: Dictionary, rivales:
 		camino.append(p)
 		giros.append(_v4(q))
 		for j in rivales.size():
+			if rivales[j].get("fuera", false):
+				continue
 			var r: Vector3 = rivales[j].pos
-			if Vector2(r.x - p.x, r.z - p.z).length() < margen + minf(lerpf(1.0, 0.35, gambeta), 1.6 * pow(maxf(0.0, i * Vuelo.PASO - 0.4), 2.0)):
+			var d := Vector2(r.x - p.x, r.z - p.z).length()
+			if d < cerca.get(j, [GAMBETA, 0])[0]:
+				cerca[j] = [d, i]
+			if d < margen + minf(lerpf(1.0, 0.35, gambeta), 1.6 * pow(maxf(0.0, i * Vuelo.PASO - 0.4), 2.0)):
 				corta = j
 		if corta >= 0:
 			break
-	return {camino = camino, giros = giros, corredor = corredor, toques = toques, corta = corta, t_final = (camino.size() - 1) * Vuelo.PASO, resultado = "conduce" if corta < 0 else "robada"}
+	# Los que quedaron pagando: les pasó cerca y ya está más allá.
+	var pasados := {}
+	for j: int in cerca:
+		if corta < 0 and camino[-1].z < rivales[j].pos.z + 0.6:
+			pasados[j] = cerca[j][1] * Vuelo.PASO
+	return {camino = camino, giros = giros, corredor = corredor, toques = toques, corta = corta, pasados = pasados, t_final = (camino.size() - 1) * Vuelo.PASO, resultado = "conduce" if corta < 0 else "robada"}
+
+
+const GAMBETA := 2.6 ## a menos de esto de un rival, la corrida es una gambeta
 
 
 ## El primer toque: después de recibir o de correr, la pelota queda adelante, hacia el arco, lista para pegarle.
@@ -321,14 +406,19 @@ static func situacion(tipo: String, dificultad: float, azar: RandomNumberGenerat
 			s.pelota = Vector3(azar.randf_range(-9, 9), Vuelo.RADIO, azar.randf_range(11, 17.0 + 8.0 * dificultad))
 		_:
 			_jugada(s, dificultad, azar)
+	if tipo != "practica":
+		s.fondo = fondo(s, azar)
 	return s
 
 
 ## Entra en una pantalla angosta sin alejar demasiado la cámara.
 static func se_ve(p: Vector3, pelota: Vector3) -> bool:
 	var a := Vector2(pelota.x, pelota.z).normalized()
-	var ojo := Vector2(pelota.x, pelota.z) + a * 6.9
-	return absf((Vector2(p.x, p.z) - ojo).angle_to(-a)) < 0.36
+	var ojo := Vector2(pelota.x, pelota.z) + a * LEJOS
+	return absf((Vector2(p.x, p.z) - ojo).angle_to(-a)) < 0.35
+
+
+const LEJOS := 14.0 ## lo más que se abre la cámara para decidir
 
 
 static func barrera(pelota: Vector3, cantidad: int) -> Array:
@@ -341,29 +431,85 @@ static func barrera(pelota: Vector3, cantidad: int) -> Array:
 	return out
 
 
+## Un ataque de verdad: cuatro compañeros con quien asociarse y una defensa parada, con alguno mal marcado.
 static func _jugada(s: Dictionary, dificultad: float, azar: RandomNumberGenerator) -> void:
 	var x := azar.randf_range(-13, 13)
-	var z := azar.randf_range(19, 28)
+	var z := azar.randf_range(20, 29)
+	var lado := 1.0 if azar.randf() < 0.5 else -1.0
+	var centro := azar.randf() < 0.24
+	if centro:
+		# Por afuera, para tirar el centro.
+		x = lado * azar.randf_range(15, 21)
+		z = azar.randf_range(9, 15)
+		s.centro = true
 	s.pelota = Vector3(x, Vuelo.RADIO, z)
-	var cuantos := 2 + int(azar.randf() < 0.55)
-	for i in cuantos:
-		for intento in 30:
-			var p := Vector3(clampf(azar.randf_range(-15, 15), -18, 18), 0, azar.randf_range(8, z - 2.0))
-			if _lejos(p, s.amigos, 5.0) and p.distance_to(s.pelota) > 6.0 and (intento > 24 or se_ve(p, s.pelota)):
+	for i in 4:
+		for intento in 60:
+			var p := Vector3(azar.randf_range(-17, 17), 0, azar.randf_range(7, z - 3.0))
+			if centro:
+				p = Vector3(azar.randf_range(-9, 9) if i < 3 else x - lado * 7.0, 0, azar.randf_range(6, 15) if i < 3 else azar.randf_range(16, 20))
+			elif i == 0:
+				# El apoyo cercano, casi a la misma altura.
+				p = Vector3(x + azar.randf_range(6, 9) * (1.0 if azar.randf() < 0.5 else -1.0), 0, z - azar.randf_range(1.5, 6))
+			if _lejos(p, s.amigos, 4.4 if intento < 45 else 3.0) and p.distance_to(s.pelota) > 5.5 and se_ve(p, s.pelota):
 				s.amigos.append(p)
 				break
-	var marcas := 2 + roundi(dificultad * 2.0 + azar.randf() * 0.8)
-	for i in marcas:
-		var p: Vector3
-		if i == 0:
-			# Uno siempre entre la pelota y el arco, a un costado de la línea.
-			p = Vector3(x, 0, z).lerp(Vector3.ZERO, 0.32) + Vector3(azar.randf_range(-1.6, 1.6), 0, 0)
-		elif i <= s.amigos.size():
-			var a: Vector3 = s.amigos[i - 1]
-			p = a + (Vector3.ZERO - a).normalized() * azar.randf_range(1.7, 2.8) + Vector3(azar.randf_range(-1.2, 1.2), 0, 0)
-		else:
-			p = Vector3(azar.randf_range(-7, 7), 0, azar.randf_range(7, 14))
-		s.rivales.append({pos = p})
+	var solo := azar.randi() % maxi(1, s.amigos.size()) # el que quedó mal marcado
+	var ahi := Vector3(x, 0, z)
+	# Uno sale a la pelota, a un costado de la línea del arco.
+	var al_arco := (Vector3.ZERO - ahi).normalized()
+	s.rivales.append({pos = ahi + al_arco * azar.randf_range(4.0, 6.0) + al_arco.cross(Vector3.UP) * azar.randf_range(-1.8, 1.8)})
+	for i in s.amigos.size():
+		var a: Vector3 = s.amigos[i]
+		var encima := azar.randf_range(4.2, 5.6) if i == solo else azar.randf_range(1.7, 2.6) + (1.0 - dificultad) * azar.randf_range(0.2, 1.6)
+		var p := a + (Vector3(0, 0, 1.0) - a).normalized() * encima + Vector3(azar.randf_range(-0.9, 0.9), 0, 0)
+		if _lejos(p, s.rivales.map(func(r): return r.pos), 1.6) and p.z > 3.0:
+			s.rivales.append({pos = p})
+	for intento in 12:
+		if s.rivales.size() >= 5 + roundi(dificultad):
+			break
+		var p := Vector3(azar.randf_range(-7, 7), 0, azar.randf_range(7, 13))
+		if _lejos(p, s.rivales.map(func(r): return r.pos), 3.0) and _lejos(p, s.amigos, 1.6) and p.distance_to(ahi) > 5.0:
+			s.rivales.append({pos = p})
+
+
+## Los que están en la cancha pero no en la jugada: no la tocan y nunca tapan el camino al arco.
+static func fondo(s: Dictionary, azar: RandomNumberGenerator) -> Array:
+	var out := []
+	var p: Vector3 = s.pelota
+	var hay: Array = s.amigos + s.rivales.map(func(r): return r.pos) + [Vector3(p.x, 0, p.z)]
+	var cuantos: int = {jugada = 4, libre = 8, penal = 9, mano = 5}.get(s.tipo, 5)
+	for i in cuantos:
+		for intento in 40:
+			var q := Vector3(azar.randf_range(-20, 20), 0, azar.randf_range(6, 24))
+			match s.tipo:
+				"penal":
+					q = Vector3(azar.randf_range(-13, 13), 0, azar.randf_range(17.2, 20.5)) if absf(q.x) < 14.0 else q
+					if q.z < 17.0 or (absf(q.x) < 3.5):
+						continue
+				"libre":
+					q = Vector3(azar.randf_range(-12, 12), 0, azar.randf_range(5, 14))
+				"jugada":
+					q = Vector3((14.0 + azar.randf() * 9.0) * (1.0 if i % 2 else -1.0), 0, azar.randf_range(12, 30))
+				"mano":
+					# Vienen todos corriendo de atrás.
+					q = Vector3(azar.randf_range(-15, 15), 0, p.z + azar.randf_range(2.5, 11.0))
+					if absf(q.x - p.x) < 4.5:
+						continue
+			if not _lejos(q, hay, 2.2):
+				continue
+			# Ni en el camino al arco ni entre la pelota y la cámara.
+			var u := clampf((q.z + 2.0) / (p.z + 2.0), 0.0, 1.0)
+			if s.tipo != "penal" and q.z < p.z + 1.0 and absf(q.x - p.x * u) < lerpf(5.6, 2.0, u) + 0.2:
+				continue
+			var a := Vector2(p.x, p.z).normalized()
+			var d := Vector2(q.x - p.x, q.z - p.z)
+			if d.dot(a) > 0.0 and absf(d.cross(a)) < 3.0:
+				continue
+			hay.append(q)
+			out.append({pos = q, mio = i % 2 == 0})
+			break
+	return out
 
 
 static func _lejos(p: Vector3, otros: Array, minimo: float) -> bool:
@@ -378,11 +524,15 @@ static func reacomodar(pelota: Vector3, amigos: Array, rivales: Array, dueno: in
 	var cerca := -1
 	var menor := 99.0
 	for j in rivales.size():
+		if rivales[j].get("fuera", false):
+			continue
 		var d: float = rivales[j].pos.distance_to(Vector3(pelota.x, 0, pelota.z))
 		if d < menor:
 			menor = d
 			cerca = j
 	for j in rivales.size():
+		if rivales[j].get("fuera", false):
+			continue
 		var q: Vector3 = rivales[j].pos
 		if j == cerca:
 			var meta := Vector3(pelota.x, 0, pelota.z).move_toward(Vector3.ZERO, 1.9)
@@ -407,5 +557,7 @@ static func reacomodar(pelota: Vector3, amigos: Array, rivales: Array, dueno: in
 static func presion(pelota: Vector3, rivales: Array) -> float:
 	var menor := 99.0
 	for r in rivales:
+		if r.get("fuera", false):
+			continue
 		menor = minf(menor, r.pos.distance_to(Vector3(pelota.x, 0, pelota.z)))
 	return menor
