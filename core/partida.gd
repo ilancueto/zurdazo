@@ -35,7 +35,7 @@ static func nueva() -> Dictionary:
 		armario = Tienda.DE_ENTRADA.duplicate(),
 		usa = {botines = "b_clasico", pelotas = "p_clasica", festejos = "f_brazos"},
 		mejoras = [],
-		ajustes = {sonido = 0.8, publico = 0.8, musica = 0.7, calidad = -1, repeticiones = true},
+		ajustes = {sonido = 0.8, publico = 0.8, musica = 0.7, calidad = -1, repeticiones = true, atajar = false},
 		record_practica = 0,
 		record_arquero = 0,
 		carrera = {},
@@ -724,11 +724,19 @@ func chances() -> int:
 	return 6 if mejora("m_pulmon") else 5
 
 
-## Probabilidad, en cada tramo del partido, de una llegada del rival (la atajás vos) y de un gol de un compañero.
+## ¿Las llegadas del rival las atajás vos? Se prende en Ajustes; viene apagado.
+func ataja() -> bool:
+	return d.ajustes.get("atajar", false)
+
+
+## Probabilidad, en cada tramo del partido, de un gol del rival (o de una llegada, si atajás vos) y de un gol de un compañero.
 func suerte(rival: int, local: bool, mio := -1) -> Dictionary:
 	var dif: float = d.clubes[rival].fuerza - club(mio).fuerza - (3 if local else 0)
-	# Tres llegadas por partido contra un parejo; cuatro o cinco contra un grande.
-	var ellos := clampf(0.55 + dif / 100.0, 0.3, 0.82)
+	# Sin atajar son goles que no se pueden evitar: uno por partido contra un parejo, dos contra un grande.
+	var ellos := clampf(0.2 + dif / 200.0, 0.08, 0.34) * (0.6 if mejora("m_muralla") else 1.0)
+	if ataja():
+		# Tres llegadas por partido contra un parejo; cuatro o cinco contra un grande.
+		ellos = clampf(0.55 + dif / 100.0, 0.3, 0.82)
 	var nosotros := clampf(0.08 - dif / 260.0, 0.02, 0.2)
 	if mejora("m_capitan"):
 		nosotros += 0.09

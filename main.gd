@@ -681,6 +681,7 @@ func _espiar() -> void:
 	if str(JavaScriptBridge.eval("window.zurdazo_orden||''", true)) == "arquero":
 		JavaScriptBridge.eval("window.zurdazo_orden=''", true)
 		Partida.empezar({nombre = "Lauti Bravo", numero = 10, piel = 1, pelo = 0, peinado = "jopo", barba = 1, cara = 0, pais = "Argentina"}, 60)
+		Partida.d.ajustes.atajar = true
 		Engine.time_scale = 0.6 # el navegador de las pruebas dibuja muy pocos cuadros
 		ir_practica(true)
 	if str(JavaScriptBridge.eval("window.zurdazo_orden||''", true)) == "historia":

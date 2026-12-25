@@ -15,6 +15,7 @@ func _ready() -> void:
 		Partida.d.camino[str(n)] = [1, n % 2, int(n < 4)]
 	if a[1] != "crear":
 		Partida.empezar({nombre = "Lauti Bravo", numero = 10, piel = 1, pelo = 0, peinado = "jopo", barba = 1, cara = 0, pais = "Argentina"}, 60)
+	Partida.d.ajustes.atajar = a[1] == "arco"
 	var azar := RandomNumberGenerator.new()
 	if a[1] == "larga":
 		while Partida.c.temporada < 3 or Partida.c.fecha < 9:

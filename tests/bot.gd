@@ -15,10 +15,15 @@ var errores := 0
 var mejoras := true
 
 
+var con_arquero := false
+
+
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("temporadas="):
 			temporadas = int(a.split("=")[1])
+		elif a == "atajar":
+			con_arquero = true
 		elif a == "sinmejoras":
 			mejoras = false
 	azar.seed = 11
@@ -43,7 +48,11 @@ func _correr() -> void:
 		await tocar("Botines")
 		await tocar("Usar")
 	await tocar("Ir a Inicio")
-	await practica_de_arquero()
+	if con_arquero:
+		await tocar("ajustes")
+		await tocar("Atajar yo: no")
+		await tocar("volver")
+		await practica_de_arquero()
 	await el_camino()
 	await tocar("Empezar carrera")
 	await tocar("Otro")
@@ -211,7 +220,8 @@ func el_camino() -> void:
 	revisar(main.partido.contra == 1, "contó %d goles de ellos" % main.partido.contra)
 	await tocar("II")
 	await tocar("Salir")
-	await defensas()
+	if con_arquero:
+		await defensas()
 	await tocar("Ir a Inicio")
 
 
@@ -288,6 +298,7 @@ func jugar() -> void:
 	var j: Juego = main.juego
 	await get_tree().process_frame
 	if j.estado == Juego.ATAJA:
+		revisar(con_arquero, "te mandó al arco con la opción apagada")
 		var tb: float = j.reloj - j.acc.arranque
 		if j._ataja.dicho and not j._ataja.has("contada"):
 			j._ataja.contada = true

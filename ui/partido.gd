@@ -147,7 +147,7 @@ func seguir_camino() -> void:
 	if p.size():
 		minuto = p.minutos[k]
 	var d := Camino.defensa(paso)
-	if d.size() and d.antes == k:
+	if Partida.ataja() and d.size() and d.antes == k:
 		await _aguantar(d)
 		if not vivo():
 			return
@@ -329,7 +329,10 @@ func tramo() -> void:
 	if r < s.ellos:
 		minuto = azar.randi_range(minuto + 1, maxi(minuto + 1, hasta - 1))
 		cambio.emit()
-		await _llegada()
+		if Partida.ataja():
+			await _llegada()
+		else:
+			await _gol_ajeno(true)
 	elif r < s.ellos + s.nosotros:
 		minuto = azar.randi_range(minuto + 1, maxi(minuto + 1, hasta - 1))
 		cambio.emit()
@@ -519,18 +522,20 @@ func _penal(gol: bool) -> void:
 		await _pausa(0.4)
 		if not vivo():
 			return
-		juego.atajar("penal", Partida.dificultad(prox.rival), azar, _guantes())
-		var que: String = await juego.atajada
-		if not vivo():
-			return
-		var ellos := int(que == "gol")
+		var ellos := int(azar.randf() < (0.64 if Partida.mejora("m_muralla") else 0.75))
+		if Partida.ataja():
+			juego.atajar("penal", Partida.dificultad(prox.rival), azar, _guantes())
+			var que: String = await juego.atajada
+			if not vivo():
+				return
+			ellos = int(que == "gol")
+			atajadas += int(que == "atajada")
 		tanda.suyos.append(ellos)
-		atajadas += int(que == "atajada")
 		cambio.emit()
 		Sonido.toca("bronca" if ellos else "gol")
-		if ellos:
-			relato.emit("Gol de " + Partida.club(prox.rival).nombre, 90, "mal", "")
-		await _pausa(1.0)
+		if ellos or not Partida.ataja():
+			relato.emit(Partida.club(prox.rival).nombre + (": gol" if ellos else ": ¡lo erró!"), 90, "mal" if ellos else "bien", "")
+		await _pausa(1.0 if Partida.ataja() else 1.5)
 		if not vivo():
 			return
 		como = definida(tanda.mios, tanda.suyos)

@@ -158,10 +158,10 @@ func centro() -> void:
 	for x: Array in [
 		["tabla", "Tabla", "%dº puesto" % Partida.posicion(), tabla], ["copa", "Copas", "%d en juego" % Partida.c.copas.values().filter(func(k): return k.campeon < 0 and k.mio in k.vivos).size(), copas],
 		["persona", "Jugador", "%d para sumar" % puntos if puntos else "Tus números", jugador],
-		["camiseta", "Mi club", club.estadio, m.mundo.club.bind(Partida.c.club, centro)], ["medalla", "Vitrina", "%d copas" % Partida.c.trofeos.size(), vitrina], ["pelota", "Práctica", "Patear o atajar", null],
+		["camiseta", "Mi club", club.estadio, m.mundo.club.bind(Partida.c.club, centro)], ["medalla", "Vitrina", "%d copas" % Partida.c.trofeos.size(), vitrina], ["pelota", "Práctica", "Patear o atajar" if Partida.ataja() else "Récord %d" % Partida.d.record_practica, null],
 	]:
 		var v := Kit.colm(-1, [_solo(Kit.icono(x[0], 44, Kit.TINTA if x[1] == "Jugador" and puntos else Kit.AZUL)), Kit.medio(Kit.texto(x[1], 28, Kit.TINTA, true)), Kit.medio(Kit.renglon(x[2], 21, Kit.GRIS))])
-		g.add_child(Kit.crece(Kit.tocable(x[1], v, ir.bind(practica if x[3] == null else x[3]), "fuerte" if x[1] == "Jugador" and puntos else "nube", 150)))
+		g.add_child(Kit.crece(Kit.tocable(x[1], v, ir_practica if x[3] == null else ir.bind(x[3]), "fuerte" if x[1] == "Jugador" and puntos else "nube", 150)))
 	c.add_child(g)
 
 
@@ -369,6 +369,14 @@ func vitrina() -> void:
 
 # --- Resúmenes ---
 
+## Con el arquero apagado en Ajustes hay una sola práctica, y se entra directo.
+func ir_practica() -> void:
+	if Partida.ataja():
+		ir(practica)
+	else:
+		m.ir_practica()
+
+
 ## Patear o ponerse los guantes.
 func practica() -> void:
 	m.escenario()
@@ -410,8 +418,11 @@ func fin_partido(r: Dictionary) -> void:
 	c.add_child(f)
 	if r.penales:
 		c.add_child(Kit.medio(Kit.texto("Se definió por penales", 27, Kit.GRIS, true)))
-	var g := Kit.grilla(5, 8)
-	for x: Array in [[str(r.goles), "goles"], [str(r.asist), "asist."], [str(r.get("atajadas", 0)), "atajadas"], ["+%d" % r.xp, "exp."], ["+%d" % r.fama, "fama"]]:
+	var datos := [[str(r.goles), "goles"], [str(r.asist), "asist."], ["+%d" % r.xp, "exp."], ["+%d" % r.fama, "fama"]]
+	if Partida.ataja():
+		datos.insert(2, [str(r.get("atajadas", 0)), "atajadas"])
+	var g := Kit.grilla(datos.size(), 8 if datos.size() > 4 else 10)
+	for x: Array in datos:
 		var p := Kit.panel(Kit.NUBE, 12, 16)
 		p.add_child(Kit.col(-6, [Kit.medio(Kit.cifra(x[0], 46, Kit.AZUL)), Kit.medio(Kit.texto(x[1], 24, Kit.GRIS))]))
 		g.add_child(Kit.crece(p))

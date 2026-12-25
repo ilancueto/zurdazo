@@ -54,7 +54,7 @@ func titulo() -> void:
 			Kit.icono("copa", 56), Kit.crece(Kit.colm(0, [Kit.texto("Seguir carrera" if hay else "Empezar carrera", 32, Kit.TINTA, true), Kit.renglon("Terminó la temporada" if hay else "400 equipos en 18 países", 24, Kit.GRIS)])), Kit.icono("sigue", 34),
 		]), ir.bind(m.carrera.centro) if hay else m.carrera.nueva, "claro", 116))
 	menu.add_child(Kit.fila(12, [
-		Kit.crece(Kit.tocable("Práctica", _con_icono("pelota", "Práctica", Color.WHITE), ir.bind(m.carrera.practica), "azul", 88)),
+		Kit.crece(Kit.tocable("Práctica", _con_icono("pelota", "Práctica", Color.WHITE), m.carrera.ir_practica, "azul", 88)),
 		Kit.crece(Kit.tocable("Cómo se juega", _con_icono("duda", "Ayuda", Color.WHITE), ir.bind(ayuda), "azul", 88)),
 	]))
 	p.add_child(menu)
@@ -102,6 +102,8 @@ func ayuda() -> void:
 		["mapa", "El Camino", "La historia de tu jugador en %d niveles: el potrero, la prueba, la firma, la Primera y la selección. Cada uno tiene tres estrellas y se repite las veces que quieras." % Camino.NIVELES.size()],
 		["persona", "El arquero rival", "Tarda en reaccionar y se confunde con el efecto: de lejos llega a casi todo, de cerca y al palo no. Si repetís el mismo lugar, te estudia."],
 	]:
+		if x[1] == "Atajar" and not Partida.ataja():
+			continue
 		var p := Kit.panel()
 		p.add_child(Kit.fila(20, [Kit.icono(x[0], 56, Kit.AZUL), Kit.crece(Kit.col(2, [Kit.titulo(x[1], 34), Kit.parrafo(x[2], 27)]))]))
 		c.add_child(p)
@@ -136,6 +138,10 @@ func ajustes(volver: Callable) -> void:
 		a.repeticiones = not a.repeticiones
 		Partida.guardar()
 		ir(ajustes.bind(volver)), "nube", 27)]))
+	_caja(c, Kit.col(12, [Kit.texto("Atajar", 29, Kit.TINTA, true), Kit.parrafo("Cuando llega el rival, el arquero lo manejás vos. Está a prueba.", 24), Kit.boton("Atajar yo: " + ("sí" if a.atajar else "no"), func():
+		a.atajar = not a.atajar
+		Partida.guardar()
+		ir(ajustes.bind(volver)), "azul" if a.atajar else "nube", 27)]))
 	var copia := Kit.col(12, [Kit.titulo("Copia de tu partida", 34), Kit.parrafo("Tu progreso queda en este dispositivo. Copiá el código y guardalo para no perderlo o para pasarlo a otro.")])
 	if not OS.is_userfs_persistent():
 		copia.add_child(Kit.parrafo("Este navegador no deja guardar: copiá el código antes de cerrar.", 27, Kit.CORAL))

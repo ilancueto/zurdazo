@@ -37,7 +37,7 @@ const COSAS := {
 	m_revancha = {rubro = "mejoras", nombre = "Cinta larga", texto = "Dos rebobinadas más en cada partido"},
 	m_pulmon = {rubro = "mejoras", nombre = "Pulmón extra", texto = "Una chance más por partido"},
 	m_capitan = {rubro = "mejoras", nombre = "Capitán", texto = "Tus compañeros meten más goles"},
-	m_muralla = {rubro = "mejoras", nombre = "Muralla", texto = "Cuando atajás, llegás más lejos"},
+	m_muralla = {rubro = "mejoras", nombre = "Muralla", texto = "Tu arquero recibe menos goles"},
 	m_maestro = {rubro = "mejoras", nombre = "Buen maestro", texto = "Ganás el doble de experiencia"},
 }
 
