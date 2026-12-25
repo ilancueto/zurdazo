@@ -10,8 +10,8 @@ const BORDE_Z := 61.5
 ## Radio de las esquinas, pisos, inclinación, techo (0 sin techo, 1 algunas tribunas, 2 todo) y fachada (0 columnas, 1 paneles).
 const FORMAS := {
 	tribunas = {radio = 0.0, sube = 0.5, techo = 1, piel = 0},
-	ovalo = {radio = 27.0, sube = 0.47, techo = 0, piel = 0},
-	cilindro = {radio = 39.0, sube = 0.55, techo = 2, piel = 0},
+	ovalo = {radio = 27.0, aire = 2.0, sube = 0.47, techo = 0, piel = 0},
+	cilindro = {radio = 39.0, aire = 7.0, sube = 0.55, techo = 2, piel = 0},
 	anillo = {radio = 13.0, sube = 0.55, techo = 2, piel = 1},
 	caja = {radio = 5.0, sube = 0.74, techo = 0, piel = 0},
 	herradura = {radio = 20.0, sube = 0.5, techo = 0, piel = 0},
@@ -90,12 +90,32 @@ func _materiales(visita: Dictionary, lleno: float) -> void:
 
 # --- Perímetros ---
 
+## Lleva un punto adentro de la cancha, a `margen` metros de la primera fila.
+func meter(p: Vector3, margen := 1.5) -> Vector3:
+	return acotar(club.get("forma", "tribunas"), p, margen)
+
+
+static func acotar(forma: String, p: Vector3, margen := 1.5) -> Vector3:
+	var f: Dictionary = FORMAS[forma]
+	var aire: float = f.get("aire", 0.0)
+	var x := BORDE_X + aire - margen
+	var z := BORDE_Z + aire - margen
+	var q := Vector2(clampf(p.x, -x, x), clampf(p.z - CENTRO.y, -z, z))
+	var r := maxf(0.0, float(f.radio) - margen)
+	var c := Vector2(x - r, z - r)
+	if absf(q.x) > c.x and absf(q.y) > c.y:
+		var e := Vector2(signf(q.x) * c.x, signf(q.y) * c.y)
+		q = e + (q - e).limit_length(r)
+	return Vector3(q.x, p.y, q.y + CENTRO.y)
+
+
 ## Rectángulo de esquinas redondeadas, desde el medio de atrás del arco y dando toda la vuelta.
-static func _anillo(radio: float) -> Array:
+## `aire`: cuánto más lejos va la tribuna, para que las esquinas muy redondas no pisen el córner.
+static func _anillo(radio: float, aire := 0.0) -> Array:
 	var out := []
-	var cx := BORDE_X - radio
-	var cz := BORDE_Z - radio
-	out.append({p = CENTRO + Vector2(0, -BORDE_Z), n = Vector2(0, -1)})
+	var cx := BORDE_X + aire - radio
+	var cz := BORDE_Z + aire - radio
+	out.append({p = CENTRO + Vector2(0, -BORDE_Z - aire), n = Vector2(0, -1)})
 	for e: Array in [[Vector2(cx, -cz), -PI / 2], [Vector2(cx, cz), 0.0], [Vector2(-cx, cz), PI / 2], [Vector2(-cx, -cz), PI]]:
 		var pasos := 1 if radio < 1.0 else (10 if radio > 15.0 else 7)
 		for i in pasos + 1:
@@ -260,7 +280,7 @@ func _tribunas() -> void:
 			_grada(vuelta.slice(fin + 1), filas, f.sube, false, 0, 4)
 			_grada(_costado(2, 12.0), maxi(4, filas / 3), f.sube, filas > 24, 0, 2)
 		_:
-			_grada(_anillo(f.radio), filas, f.sube, techo == 2 and filas >= 9, f.piel, 0)
+			_grada(_anillo(f.radio, f.get("aire", 0.0)), filas, f.sube, techo == 2 and filas >= 9, f.piel, 0)
 	var abierta: bool = techo < 2 and not (club.get("forma", "") == "caja" and filas > 40)
 	if abierta and nivel > 0:
 		_torres()

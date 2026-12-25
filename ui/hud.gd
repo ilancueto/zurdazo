@@ -164,6 +164,12 @@ func _equipo(club: Dictionary, primero: bool) -> Control:
 
 
 func _aviso(t: String, tono: String) -> void:
+	if t == "":
+		if _anim:
+			_anim.kill()
+		for h in _cinta.get_children():
+			h.queue_free()
+		return
 	if tono == "rep":
 		_pasar_cinta(t, "", Kit.HONDO, Color.WHITE, 60, 0.9)
 		return

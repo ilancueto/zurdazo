@@ -568,7 +568,8 @@ func chances() -> int:
 ## Probabilidad de gol rival y de un compañero en cada tramo del partido.
 func suerte(rival: int, local: bool, mio := -1) -> Dictionary:
 	var dif: float = d.clubes[rival].fuerza - club(mio).fuerza - (3 if local else 0)
-	var ellos := clampf(0.34 + dif / 110.0, 0.15, 0.6)
+	# Son goles que no se pueden evitar: uno por partido contra un parejo, dos contra un grande.
+	var ellos := clampf(0.2 + dif / 200.0, 0.08, 0.34)
 	var nosotros := clampf(0.08 - dif / 260.0, 0.02, 0.2)
 	if mejora("m_muralla"):
 		ellos *= 0.6

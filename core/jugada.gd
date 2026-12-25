@@ -97,6 +97,16 @@ static func remate(pelota: Vector3, destino: Vector3, trazo: Dictionary, at: Dic
 	return _volar(b, arquero, base, rivales, azar)
 
 
+## De lejos el arco es más chico que el dedo: apuntar al palo o al ángulo, o errarle por poco, vale como apuntar adentro.
+## La ayuda crece con la distancia; de cerca hay que afinar, y lo que va claramente afuera sigue afuera.
+static func afinar(destino: Vector3, lejos: float) -> Vector3:
+	var k := smoothstep(9.0, 20.0, lejos)
+	var x := absf(destino.x)
+	if x > 3.66 + 0.75 * k or destino.y > 2.44 + 0.7 * k:
+		return destino
+	return Vector3(signf(destino.x) * minf(x, lerpf(x, 3.2, k)), minf(destino.y, lerpf(destino.y, 2.05, k)), destino.z)
+
+
 ## Por dónde y cuándo cruza el plano `z`. [] si no llega.
 static func _cruce(desde: Vuelo.Bola, z: float) -> Array:
 	var b := desde.copia()

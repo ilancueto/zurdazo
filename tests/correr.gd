@@ -151,6 +151,20 @@ func _arquero() -> void:
 	ok(pen.ataja > 0.12 and pen.ataja < 0.35, "penales atajados 12-35%%: %.2f" % pen.ataja)
 	ok(libre.bloqueado > 40, "la barrera sirve de algo")
 	# Un tiro libre bien dibujado, contra un rival parejo y con los atributos del comienzo.
+	# Apuntar al ángulo justo, con el dedo que tapa el arco, tiene que valer; de cerca y muy afuera no se toca.
+	var angulo := Jugada.afinar(Vector3(3.6, 2.4, 0), 24.0)
+	ok(absf(angulo.x) < 3.3 and angulo.y < 2.15, "la ayuda mete el ángulo adentro")
+	ok(is_equal_approx(Jugada.afinar(Vector3(-4.2, 1.0, 0), 24.0).x, -3.2), "por poco afuera vale como el palo")
+	ok(Jugada.afinar(Vector3(5.5, 1.0, 0), 24.0).x == 5.5, "lo que va lejos sigue afuera")
+	ok(Jugada.afinar(Vector3(3.6, 2.4, 0), 8.0).is_equal_approx(Vector3(3.6, 2.4, 0)), "de cerca no hay ayuda")
+	ok(Jugada.afinar(Vector3(1.0, 0.5, 0), 24.0).is_equal_approx(Vector3(1.0, 0.5, 0)), "lo que ya va adentro queda igual")
+	# La primera fila de cada estadio queda afuera del córner, y la cámara nunca pasa de ahí.
+	for forma: String in Estadio.FORMAS:
+		for lado in [-1.0, 1.0]:
+			var corner := Vector3(34.0 * lado, 0, 0)
+			ok(Estadio.acotar(forma, corner, 0.5).distance_to(corner) < 0.01, "el córner está adentro: " + forma)
+			var lejos := Estadio.acotar(forma, Vector3(60.0 * lado, 1.5, -40), 1.0)
+			ok(lejos.is_equal_approx(Estadio.acotar(forma, lejos, 1.0)) and absf(lejos.x) < 50.0, "acotar deja el punto quieto: " + forma)
 	var costado := _libres(2.1, -1.0, 0.6, 0.35)
 	var arriba := _libres(2.1, 1.0, 0.6, 0.35)
 	var medio := _libres(1.0, -1.0, 0.0, 0.2)

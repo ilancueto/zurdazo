@@ -44,6 +44,7 @@ var acc := {}
 var _avisos: Array = []
 var _puntos := PackedVector2Array()
 var _desde_ms := 0
+var _pico := 0.0 ## la potencia más alta del trazo: frenar al final para apuntar casi no la baja
 var _dibujando := false
 var _cam_a := Transform3D()
 var _cam_b := Transform3D()
@@ -556,6 +557,7 @@ func _unhandled_input(e: InputEvent) -> void:
 					_dibujando = true
 					_puntos = PackedVector2Array([e.position])
 					_desde_ms = Time.get_ticks_msec()
+					_pico = 0.0
 				else:
 					_paneando = _abierta()
 			elif estado == ESCENA:
@@ -589,7 +591,13 @@ func _alto() -> float:
 
 
 func _leer() -> Dictionary:
-	return Trazo.leer(_puntos, (Time.get_ticks_msec() - _desde_ms) / 1000.0, _alto())
+	var seg := (Time.get_ticks_msec() - _desde_ms) / 1000.0
+	var t := Trazo.leer(_puntos, seg, _alto())
+	if t.valido and seg > 0.12:
+		if _puntos[0].distance_to(_puntos[-1]) > _alto() * 0.12:
+			_pico = maxf(_pico, t.potencia)
+		t.potencia = maxf(t.potencia, _pico * 0.9)
+	return t
 
 
 ## Qué quiso hacer el trazo que termina en `fin`: en el arco es tiro; cerca de los pies, gambeta; en el resto de la cancha, pase.
@@ -638,7 +646,7 @@ func clasificar(fin: Vector2) -> Dictionary:
 	if dir.z > -0.01:
 		return {que = "nada"}
 	var q := o + dir * (-o.z / dir.z)
-	return {que = "remate", destino = Vector3(clampf(q.x, -14, 14), clampf(q.y, 0.16, 8.0), 0)}
+	return {que = "remate", destino = Jugada.afinar(Vector3(clampf(q.x, -14, 14), clampf(q.y, 0.16, 8.0), 0), pelota.position.distance_to(q))}
 
 
 ## A quién deja pagando una corrida: [rival, lado] o [] si no hay nadie cerca.
@@ -682,6 +690,8 @@ func _previa() -> void:
 		elif que.que == "conducir":
 			var g := _gambetea(que.destino)
 			rotulo = "Gambeta por la " + g[1] if g.size() else "Conducir"
+			if Jugada.conducir(pelota.position, que.destino, atributos(), rivales).corta >= 0:
+				rotulo = "Ahí te la saca"
 		elif que.que == "remate" and volea:
 			rotulo = "Volea"
 		elif que.que == "remate" and sit.tipo == "libre":
@@ -1505,6 +1515,8 @@ func _camara_repeticion() -> void:
 		_:
 			ojo = pelota.position.lerp(acc.desde + _dir(acc.desde) * 3.0, 0.45) + Vector3(-lado * 2.4, 1.3, 1.5)
 			mira = pelota.position.lerp(Vector3(0, 1.2, 0), 0.4)
+	if cancha.estadio:
+		ojo = cancha.estadio.meter(ojo, 1.0)
 	camara.transform = Transform3D(Basis(), ojo).looking_at(mira)
 	camara.fov = 42.0 if _vertical() else 44.0
 
@@ -1523,6 +1535,9 @@ func _festejar(t: float) -> void:
 	var corre := Figura.corre_festejo(cual)
 	var rec := minf(t, 0.8) * corre + maxf(0.0, t - 0.8) * corre * (0.15 if cual == "rodillas" else 0.45)
 	var llega := Vector3(s * 32.7, 0, 1.5)
+	# En las canchas de esquinas redondas la tribuna está más cerca: festeja un poco antes para que entre la cámara.
+	var borde := llega + rumbo * 3.9
+	llega += (cancha.estadio.meter(borde) - borde) * Vector3(1, 0, 1) if cancha.estadio else Vector3.ZERO
 	var todo := 0.8 * corre + 2.2 * corre * (0.15 if cual == "rodillas" else 0.45)
 	f.position = llega - rumbo * (todo - rec)
 	f.rotation.y = atan2(-rumbo.x, -rumbo.z)
@@ -1553,6 +1568,8 @@ func _festejar(t: float) -> void:
 	# En vertical el cartel del gol ocupa el tercio de arriba: ellos van en la mitad de abajo.
 	var alta := _vertical()
 	var ojo := f.position + rumbo * ((3.7 if alta else 3.5) - 0.15 * t) + lado * s * (0.4 + 0.25 * t) + Vector3(0, 1.5, 0)
+	if cancha.estadio:
+		ojo = cancha.estadio.meter(ojo, 1.0)
 	camara.transform = Transform3D(Basis(), ojo).looking_at(f.position + Vector3(0, 1.68 if alta else 0.95, 0))
 	camara.fov = 48.0 if alta else 40.0
 
@@ -1630,6 +1647,7 @@ func soltar_salida(filas: Array) -> void:
 
 ## Muestra un gol que no hacés vos: `de_ellos` o de un compañero. Avisa con `escena`.
 func gol_ajeno(de_ellos: bool, dado: RandomNumberGenerator) -> void:
+	aviso.emit("", "") # que no quede el cartel de la jugada anterior
 	_fuera_de_escena = {equipo = equipo, rival = rival, memoria = memoria, entrada = con_entrada, fijo = at_fijo}
 	if de_ellos:
 		equipo = _fuera_de_escena.rival
