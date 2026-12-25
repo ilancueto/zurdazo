@@ -5,7 +5,7 @@ set -e
 cd "$(dirname "$0")/.."
 test -f build/web/index.wasm
 D=$(mktemp -d)
-trap 'git worktree remove --force "$D/sitio" 2>/dev/null; rmdir "$D"' EXIT
+trap 'git worktree remove --force "$D/sitio" 2>/dev/null; git branch -qD sitio-nuevo 2>/dev/null; rmdir "$D"' EXIT
 if git fetch -q origin gh-pages 2>/dev/null; then
 	git worktree add -q --detach "$D/sitio" FETCH_HEAD
 else
