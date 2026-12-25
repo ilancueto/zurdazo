@@ -61,12 +61,13 @@ func _ready() -> void:
 			j.preparar(Jugada.situacion("mano", 0.1, dado))
 			while j.estado != Juego.ESPERA:
 				await get_tree().process_frame
+			j.acc = {}
 			while j.acc.get("resultado", "") != "gol":
 				j.estado = Juego.ESPERA
 				j.jugar(que, {curva = -0.5, potencia = 0.7, valido = true})
 			while not j.acc.get("dicho", false):
 				await get_tree().process_frame
-			for k in (32 if x[0] == "gol" else 130):
+			for k in (32 if x[0] == "gol" else 95):
 				await get_tree().process_frame
 		if x[0] == "barrera":
 			var j: Juego = m.juego
