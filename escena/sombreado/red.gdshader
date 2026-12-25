@@ -4,7 +4,9 @@ uniform vec3 golpe; uniform float fuerza; uniform vec3 empuje; uniform float luz
 varying float lejos;
 void vertex() {
 	float d = distance(VERTEX, golpe);
-	VERTEX += empuje * fuerza * (exp(-d * d * 3.2) * 0.65 + exp(-d * d * 0.55) * 0.35) * COLOR.r;
+	// No da más que lo que deja el paño: el mismo tope que usa la física.
+	vec3 va = clamp(empuje, vec3(-COLOR.r), vec3(COLOR.r));
+	VERTEX += va * fuerza * (exp(-d * d * 3.2) * 0.65 + exp(-d * d * 0.55) * 0.35);
 	// El paño cuelga apenas y respira.
 	VERTEX.z += sin(TIME * 1.3 + VERTEX.x * 1.7) * 0.012 * COLOR.r;
 }

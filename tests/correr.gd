@@ -13,7 +13,7 @@ func ok(cond: bool, que: String) -> void:
 
 
 ## Sin argumentos corre todo; `-- fisica`, `-- carrera` o `-- datos` corre un grupo (para hacerlos a la vez: sh tests/todo.sh).
-const GRUPOS := {fisica = ["_trazo", "_vuelo", "_arquero", "_acciones"], carrera = ["_liga", "_carrera"], datos = ["_guardado", "_clubes", "_escudos", "_prueba", "_camino", "_mocion"]}
+const GRUPOS := {fisica = ["_red", "_trazo", "_vuelo", "_arquero", "_acciones"], carrera = ["_liga", "_carrera"], datos = ["_guardado", "_clubes", "_escudos", "_prueba", "_camino", "_mocion"]}
 
 
 func _init() -> void:
@@ -30,6 +30,25 @@ func _azar(n: int) -> RandomNumberGenerator:
 	var a := RandomNumberGenerator.new()
 	a.seed = n
 	return a
+
+
+## En los bordes, donde la red está atada, la pelota no puede verse del otro lado.
+func _red() -> void:
+	var peor := 0.0
+	var medio := 0.0
+	for i in 300:
+		var azar := _azar(i)
+		var b := Vuelo.Bola.new(Vector3(azar.randf_range(-3.4, 3.4), azar.randf_range(0.2, 2.2), -0.2), Vector3(azar.randf_range(-14, 14), azar.randf_range(-4, 5), azar.randf_range(-30, -10)), Vector3.ZERO)
+		for k in 200:
+			Vuelo.paso(b)
+			var e := Vuelo.red(b)
+			var u := (b.p.x + Vuelo.ARCO_MEDIO) / (2.0 * Vuelo.ARCO_MEDIO)
+			var baja := 1.0 - b.p.y / Vuelo.ARCO_ALTO
+			peor = maxf(peor, absf(e.z) - Vuelo.holgura(u, baja, true))
+			peor = maxf(peor, absf(e.x) - Vuelo.holgura(-b.p.z / Vuelo.ARCO_FONDO, baja, true))
+			medio = maxf(medio, absf(e.z))
+	ok(peor < 0.12, "la pelota no pasa del otro lado de la red: %.2f" % peor)
+	ok(medio > 0.3 and medio <= 1.05, "en el medio la red hace bolsa: %.2f" % medio)
 
 
 func _trazo() -> void:

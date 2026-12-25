@@ -195,7 +195,16 @@ static func cuerpo(b: Bola, pie: Vector3, alto: float, piso := 0.0, radio := 0.2
 	return true
 
 
-## La red cede como un resorte y casi no devuelve. Devuelve cuánto la estira la pelota.
+## Cuánto da la red en un punto del paño (0 a 1): atada a los caños, floja en el medio y suelta contra el piso.
+## `u` va de costado a costado; `v`, de arriba hacia abajo.
+static func holgura(u: float, v: float, al_piso: bool) -> float:
+	var alto := sin(clampf(v, 0.0, 1.0) * PI)
+	if al_piso and v > 0.5:
+		alto = lerpf(1.0, 0.7, clampf(v * 2.0 - 1.0, 0.0, 1.0))
+	return clampf(sin(clampf(u, 0.0, 1.0) * PI) * alto * 1.6, 0.0, 1.0)
+
+
+## La red cede como un resorte, hasta donde da el paño, y casi no devuelve. Devuelve cuánto la estira la pelota.
 static func red(b: Bola) -> Vector3:
 	var estira := Vector3.ZERO
 	var fondo := -ARCO_FONDO + 0.35 * (b.p.y / ARCO_ALTO) + RADIO
@@ -208,8 +217,19 @@ static func red(b: Bola) -> Vector3:
 		estira.y = b.p.y - (ARCO_ALTO - RADIO)
 	if estira == Vector3.ZERO:
 		return estira
+	var ancho := (b.p.x + ARCO_MEDIO) / (2.0 * ARCO_MEDIO)
+	var hondo := -b.p.z / ARCO_FONDO
+	var baja := 1.0 - b.p.y / ARCO_ALTO
+	var da := Vector3(holgura(hondo, baja, true), holgura(ancho, hondo, false), holgura(ancho, baja, true))
 	for eje in 3:
 		if estira[eje] != 0.0:
+			var tope := 0.02 + da[eje]
+			if absf(estira[eje]) > tope:
+				var s := signf(estira[eje])
+				b.p[eje] -= estira[eje] - s * tope
+				estira[eje] = s * tope
+				if b.v[eje] * s > 0.0:
+					b.v[eje] *= -0.08
 			var sale: bool = b.v[eje] * estira[eje] < 0.0
 			var tira := -estira[eje] * (3.0 if sale else 380.0) - b.v[eje] * (3.0 if sale else 13.0)
 			b.v[eje] += tira * PASO

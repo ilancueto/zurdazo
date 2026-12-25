@@ -1218,7 +1218,9 @@ func _separar() -> void:
 
 func _ver_red(tb: float) -> void:
 	if acc.que == "remate" and acc.red >= 0.0 and tb >= acc.red:
-		cancha.mover_red(acc.golpe_red if tb < acc.red + 0.25 else acc.golpe_red.lerp(_en_camino(tb), 0.35), _en_linea(acc.malla, tb), tb - acc.red)
+		# El bolsón va donde está la pelota; cuando ya no empuja, queda temblando donde pegó.
+		var estira := _en_linea(acc.malla, tb)
+		cancha.mover_red(acc.golpe_red.lerp(_en_camino(tb) - estira, smoothstep(0.0, 0.12, estira.length())), estira, tb - acc.red)
 	else:
 		cancha.red_quieta()
 

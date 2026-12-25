@@ -164,10 +164,10 @@ func _arco() -> void:
 	_red.set_shader_parameter("luz", 0.8 if _noche else 1.0)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_paño(st, Vector3(-x, y, f + 0.35), Vector3(x, y, f + 0.35), Vector3(-x, 0, f), Vector3(x, 0, f), 36, 14)
+	_paño(st, Vector3(-x, y, f + 0.35), Vector3(x, y, f + 0.35), Vector3(-x, 0, f), Vector3(x, 0, f), 36, 14, true)
 	_paño(st, Vector3(-x, y, 0), Vector3(x, y, 0), Vector3(-x, y, f + 0.35), Vector3(x, y, f + 0.35), 30, 6)
 	for s: float in [-1.0, 1.0]:
-		_paño(st, Vector3(s * x, y, 0), Vector3(s * x, y, f + 0.35), Vector3(s * x, 0, 0), Vector3(s * x, 0, f), 9, 12)
+		_paño(st, Vector3(s * x, y, 0), Vector3(s * x, y, f + 0.35), Vector3(s * x, 0, 0), Vector3(s * x, 0, f), 9, 12, true)
 	_malla(st.commit(), _red, Vector3.ZERO)
 	red_quieta()
 	# Banderines del córner.
@@ -176,7 +176,7 @@ func _arco() -> void:
 		_caja(Vector3(0.36, 0.26, 0.01), "e23b2e", Vector3(s * 33.8, 1.36, 0))
 
 
-func _paño(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, nx: int, ny: int) -> void:
+func _paño(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, nx: int, ny: int, al_piso := false) -> void:
 	var celda := 0.15
 	var ux := a.distance_to(b) / celda
 	var uy := a.distance_to(c) / celda
@@ -185,9 +185,8 @@ func _paño(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, nx:
 			for q: Vector2 in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 0), Vector2(1, 1), Vector2(0, 1)]:
 				var u := (i + q.x) / nx
 				var v := (j + q.y) / ny
-				var suelto := sin(u * PI) * sin(v * PI)
 				st.set_uv(Vector2(u * ux, v * uy))
-				st.set_color(Color(clampf(suelto * 1.6, 0, 1), 0, 0))
+				st.set_color(Color(Vuelo.holgura(u, v, al_piso), 0, 0))
 				st.add_vertex(a.lerp(b, u).lerp(c.lerp(d, u), v))
 
 
