@@ -103,7 +103,7 @@ void fragment() {
 			c *= 1.0 - 0.2 * banda(p.y - 0.018, 0.0015);
 			// Escudo en el corazón.
 			if (con_escudo && p.z > 0.0) {
-				vec2 q = vec2(-p.x - 0.082, 1.352 - alto) / 0.036;
+				vec2 q = vec2(-p.x - 0.066, 1.35 - alto) / 0.038;
 				float px = max(length(fwidth(q)) * 0.75, 1e-3);
 				if (max(abs(q.x), abs(q.y)) < 1.2) { vec4 e = escudo(q, px); c = mix(c, e.rgb, e.a); }
 			}

@@ -96,6 +96,8 @@ func _init(a: Dictionary) -> void:
 	_mat_cuerpo.set_shader_parameter("con_escudo", a.has("escudo"))
 	if a.has("escudo"):
 		Escudos.vestir(_mat_cuerpo, a.escudo)
+		if Escudos.diseno(a.escudo) != 1:
+			_mat_cuerpo.set_shader_parameter("esc_diseno", 2) # en la tela no entran las siglas: símbolo grande
 	_parte("arquero" if arquero else "jugador", _mat_cuerpo)
 	var peinado: String = a.get("peinado", "corto")
 	var barba: int = a.get("barba", 0)
