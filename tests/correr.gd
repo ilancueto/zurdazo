@@ -43,23 +43,80 @@ func _trazo() -> void:
 	ok(not Trazo.leer(PackedVector2Array([Vector2(360, 500), Vector2(360, 900)]), 0.3, 1280).valido, "hacia atrás no patea")
 
 
+func _rueda_hasta(b: Vuelo.Bola, seg: float) -> void:
+	for i in roundi(seg / Vuelo.PASO):
+		Vuelo.paso(b)
+
+
 func _vuelo() -> void:
 	var desde := Vector3(3, 0.11, 20)
-	for giro in [Vector3.ZERO, Vector3(0, 80, 0), Vector3(0, -80, 0)]:
-		var meta := Vector3(-3, 2.0, 0)
-		var v := Vuelo.apuntar(desde, meta, giro, 0.9)
-		var p := desde
-		for i in roundi(0.9 / Vuelo.PASO):
-			var s := Vuelo.paso(p, v, giro)
-			p = s[0]
-			v = s[1]
-		ok(p.distance_to(meta) < 0.02, "llega al destino con giro %s (error %f)" % [giro, p.distance_to(meta)])
+	for rapidez in [14.0, 22.0, 31.0]:
+		for giro in [Vector3.ZERO, Vector3(0, 80, 0), Vector3(0, -80, 0), Vector3(30, 40, 0)]:
+			for meta in [Vector3(-3, 2.0, 0), Vector3(3.3, 0.3, 0)]:
+				var b := Vuelo.Bola.new(desde, Vuelo.apuntar(desde, meta, rapidez, giro), giro)
+				var cerca := 99.0
+				for i in 480:
+					Vuelo.paso(b, false)
+					cerca = minf(cerca, b.p.distance_to(meta))
+				ok(cerca < 0.2, "pasa por el destino a %d con giro %s (error %.3f)" % [rapidez, giro, cerca])
 	# Curva positiva: sale por la derecha y vuelve.
-	var v := Vuelo.apuntar(desde, Vector3(3, 1, 0), Vector3(0, 80, 0), 0.9)
-	ok(v.x > 1.0, "curva positiva sale hacia la derecha")
-	ok(Vuelo.palos(Vector3(3.72, 1, 0.05), Vector3(0, 0, -20))[2], "el palo rebota")
-	ok(Vuelo.palos(Vector3(3.72, 1, 0.05), Vector3(0, 0, -20))[1].z > 0, "el palo devuelve")
-	ok(not Vuelo.palos(Vector3(0, 1, 0), Vector3(0, 0, -20))[2], "el medio del arco está libre")
+	var v := Vuelo.apuntar(desde, Vector3(3, 1, 0), 25.0, Vector3(0, 60, 0))
+	ok(v.x > 0.8, "curva positiva sale hacia la derecha")
+	# Un tiro libre real a 25 m/s con 8 vueltas por segundo se desvía entre 1 y 4 metros en 20.
+	var recta := Vuelo.Bola.new(desde, Vector3(0, 6, -25), Vector3(0, 50, 0))
+	while recta.p.z > 0.0:
+		Vuelo.paso(recta, false)
+	var comba := absf(recta.p.x - 3.0)
+	print("comba en 20 m: %.2f m, llega a %.1f m/s" % [comba, recta.v.length()])
+	ok(comba > 1.0 and comba < 4.0, "la comba es creíble: %.2f" % comba)
+	ok(recta.v.length() > 17.0 and recta.v.length() < 24.0, "el aire la frena algo: %.1f" % recta.v.length())
+	# Pique reglamentario: soltada de 2 m vuelve a subir entre 60 y 75% en piso duro, menos en pasto.
+	var cae := Vuelo.Bola.new(Vector3(0, 2.11, 0))
+	var toco := false
+	var sube := 0.0
+	for i in 240:
+		toco = Vuelo.paso(cae) > 0.0 or toco
+		if toco:
+			sube = maxf(sube, cae.p.y - Vuelo.RADIO)
+	print("pique desde 2 m: %.2f m" % sube)
+	ok(sube > 0.55 and sube < 1.1, "pica como en el pasto: %.2f" % sube)
+	# Patina, agarra y rueda sin resbalar.
+	var r := Vuelo.Bola.new(Vector3(0, 0.11, 0), Vector3(0, 0, -10))
+	_rueda_hasta(r, 1.2)
+	ok(absf(r.w.length() * Vuelo.RADIO - r.v.length()) < 0.1, "termina rodando")
+	ok(r.v.length() < 7.5 and r.v.length() > 3.5, "pierde velocidad al empezar a rodar: %.1f" % r.v.length())
+	_rueda_hasta(r, 12.0)
+	ok(r.v.length() < 0.05, "se detiene")
+	# El giro hacia atrás frena el pique y el giro hacia adelante lo acelera.
+	var hacia_atras := Vuelo.Bola.new(Vector3(0, 0.12, 0), Vector3(0, -5, -12), Vector3(60, 0, 0))
+	var adelante := Vuelo.Bola.new(Vector3(0, 0.12, 0), Vector3(0, -5, -12), Vector3(-160, 0, 0))
+	_rueda_hasta(hacia_atras, 0.1)
+	_rueda_hasta(adelante, 0.1)
+	ok(-hacia_atras.v.z < -adelante.v.z - 1.0, "el giro cambia el pique")
+	# Energía: ningún choque la inventa.
+	for i in 200:
+		var az := _azar(i)
+		var c := Vuelo.Bola.new(Vector3.ZERO, Vector3(az.randf_range(-20, 20), az.randf_range(-20, 20), az.randf_range(-20, 20)), Vector3(az.randf_range(-90, 90), az.randf_range(-90, 90), az.randf_range(-90, 90)))
+		var n := Vector3(az.randfn(), az.randfn(), az.randfn()).normalized()
+		var antes := _energia(c)
+		Vuelo.contacto(c, n, 0.7, 0.5)
+		ok(_energia(c) <= antes + 0.001, "un choque no crea energía")
+	var palo := Vuelo.Bola.new(Vector3(3.72, 1, 0.05), Vector3(0, 0, -20))
+	ok(Vuelo.palos(palo) and palo.v.z > 0, "el palo devuelve")
+	ok(not Vuelo.palos(Vuelo.Bola.new(Vector3(0, 1, 0), Vector3(0, 0, -20))), "el medio del arco está libre")
+	# La red la frena y la deja caer adentro.
+	var g := Vuelo.Bola.new(Vector3(1, 1.6, -0.2), Vector3(2, 1, -27))
+	var estira := 0.0
+	for i in 360:
+		Vuelo.paso(g)
+		estira = maxf(estira, Vuelo.red(g).length())
+	print("la red se estira %.2f m; la pelota queda en %s" % [estira, g.p])
+	ok(estira > 0.25 and estira < 1.4, "la red cede: %.2f" % estira)
+	ok(g.p.y < 0.3 and g.p.z < -0.3 and g.p.z > -2.2, "la pelota cae adentro del arco")
+
+
+func _energia(b: Vuelo.Bola) -> float:
+	return 0.5 * b.v.length_squared() + 0.5 * (2.0 / 3.0) * Vuelo.RADIO * Vuelo.RADIO * b.w.length_squared()
 
 
 ## Tiros de alguien que apunta bien pero no perfecto.
@@ -120,7 +177,22 @@ func _acciones() -> void:
 	ok(Jugada.pase(a, b, recto, at, [], 0.2).corta == -1, "pase libre llega")
 	var medio := [{pos = Vector3(3, 0, 17)}]
 	ok(Jugada.pase(a, b, recto, at, medio, 0.2).corta == 0, "pase por el medio lo cortan")
-	ok(Jugada.pase(a, b, {curva = 1.0, potencia = 0.8}, at, medio, 0.3).corta == -1, "con comba lo esquiva")
+	var alto := Jugada.pase(a, b, {curva = 0.0, potencia = 0.9}, at, medio, 0.3)
+	ok(alto.alto and alto.corta == -1, "dibujado rápido va por arriba")
+	for largo: float in [4.0, 9.0, 16.0, 26.0, 34.0]:
+		for fuerza: float in [0.1, 0.5, 0.9]:
+			for curva: float in [-1.0, 0.0, 1.0]:
+				var fin := a + Vector3(0.5, 0, -0.866) * largo
+				var q := Jugada.pase(a, fin, {curva = curva, potencia = fuerza}, at, [], 0.2)
+				var ultimo: Vector3 = q.camino[-1]
+				ok(Vector2(ultimo.x - fin.x, ultimo.z - fin.z).length() < 1.0 and ultimo.y < 1.2, "pase de %d m (%.1f, comba %d) llega: %s vs %s" % [largo, fuerza, curva, ultimo, fin])
+				ok(q.t_final < 4.0, "pase de %d m no tarda una vida: %.1f" % [largo, q.t_final])
+	for r in [Jugada.pase(a, b, recto, at, [], 0.2), Jugada.conducir(a, Vector3(0, 0, 17), at, [])]:
+		ok(r.camino.size() == r.giros.size(), "cada punto tiene su orientación")
+	var va := Jugada.conducir(a, Vector3(0, 0, 14), at, [])
+	ok(va.camino[-1].distance_to(Vector3(0, 0.11, 14)) < 0.05, "conducir termina donde dijiste")
+	for i in range(1, va.camino.size()):
+		ok(va.camino[i].distance_to(va.camino[i - 1]) < 0.16, "conduciendo la pelota no salta")
 	ok(Jugada.conducir(a, Vector3(0, 0, 17), at, [{pos = Vector3(0, 0, 18)}]).corta == 0, "conducir contra un rival la pierde")
 	ok(Jugada.conducir(a, Vector3(0, 0, 17), at, [{pos = Vector3(4, 0, 18)}]).corta == -1, "conducir libre funciona")
 	var azar := _azar(9)

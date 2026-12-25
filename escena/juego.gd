@@ -45,9 +45,9 @@ var _mover_a: Array = []
 var _t := 0.0
 var equipo := {}
 var rival := {}
-var _rueda := Basis()
 var _marcas: Array[MeshInstance3D] = []
-var _pelota_antes := Vector3.ZERO
+var _polvo := CPUParticles3D.new()
+var _golpe := 0.0 ## sacudida de cámara
 
 
 func _init() -> void:
@@ -81,7 +81,7 @@ func _init() -> void:
 	bolita.radial_segments = 8
 	bolita.rings = 4
 	mm.mesh = bolita
-	mm.instance_count = 22
+	mm.instance_count = 26
 	_estela.multimesh = mm
 	var me := StandardMaterial3D.new()
 	me.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -91,6 +91,24 @@ func _init() -> void:
 	_estela.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_estela.visible = false
 	add_child(_estela)
+	# Pasto que salta en cada golpe y cada pique.
+	_polvo.emitting = false
+	_polvo.one_shot = true
+	_polvo.amount = 18
+	_polvo.lifetime = 0.55
+	_polvo.explosiveness = 0.95
+	_polvo.direction = Vector3.UP
+	_polvo.spread = 55.0
+	_polvo.initial_velocity_min = 0.8
+	_polvo.initial_velocity_max = 2.6
+	_polvo.scale_amount_min = 0.5
+	_polvo.scale_amount_max = 1.3
+	var brizna := BoxMesh.new()
+	brizna.size = Vector3(0.012, 0.035, 0.012)
+	_polvo.mesh = brizna
+	_polvo.material_override = Figura.material("4f8a3a")
+	_polvo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_polvo)
 
 
 func _marcar() -> void:
@@ -122,42 +140,41 @@ func _marcar() -> void:
 		n += 1
 
 
-const PELOTA := """
-shader_type spatial;
-render_mode diffuse_lambert, specular_disabled;
-uniform vec3 c1 : source_color; uniform vec3 c2 : source_color;
-varying vec3 n;
-void vertex() { n = NORMAL; }
-void fragment() {
-	vec3 q = normalize(n);
-	float f = 1.618034, m = 0.0;
-	vec3 v[6] = vec3[](vec3(0,1,f), vec3(0,1,-f), vec3(1,f,0), vec3(-1,f,0), vec3(f,0,1), vec3(f,0,-1));
-	for (int i = 0; i < 6; i++) m = max(m, abs(dot(q, normalize(v[i]))));
-	ALBEDO = mix(c1, c2, smoothstep(0.925, 0.94, m));
-}
-"""
-
-
 func vestir(mio: Dictionary, otro: Dictionary) -> void:
 	equipo = mio
 	rival = otro
 	var p: Dictionary = Tienda.COSAS[Partida.d.usa.pelotas]
 	var m := ShaderMaterial.new()
-	m.shader = Shader.new()
-	m.shader.code = PELOTA
+	m.shader = preload("res://escena/sombreado/pelota.gdshader")
 	m.set_shader_parameter("c1", Color(p.c1))
 	m.set_shader_parameter("c2", Color(p.c2))
 	_pelota_malla.material_override = m
 
 
+static func ropa(club: Dictionary) -> Dictionary:
+	var out := {}
+	for k in ["c1", "c2", "c3", "dibujo", "short", "medias", "tinta"]:
+		if club.has(k):
+			out[k] = club[k]
+	return out
+
+
 static func ropa_mia(club: Dictionary, jugador := {}) -> Dictionary:
 	var b: Dictionary = Tienda.COSAS[Partida.d.usa.botines]
-	return {c1 = club.c1, c2 = club.c2, dibujo = club.dibujo, piel = Partida.PIELES[jugador.get("piel", 1)], pelo = Partida.PELOS[jugador.get("pelo", 0)],
-		numero = jugador.get("numero", 10), bot1 = b.c1, bot2 = b.c2}
+	var out := ropa(club)
+	out.merge({piel = Partida.PIELES[jugador.get("piel", 1)], pelo = Partida.PELOS[jugador.get("pelo", 0)], numero = jugador.get("numero", 10), bot1 = b.c1, bot2 = b.c2,
+		peinado = jugador.get("peinado", "corto"), barba = jugador.get("barba", 0), cara = jugador.get("cara", 0)})
+	return out
 
 
+## Cada número de cada club tiene siempre la misma cara.
 func _otro(club: Dictionary, n: int) -> Dictionary:
-	return {c1 = club.c1, c2 = club.c2, dibujo = club.dibujo, piel = Partida.PIELES[azar.randi() % 5], pelo = Partida.PELOS[azar.randi() % 5], numero = n}
+	var dado := RandomNumberGenerator.new()
+	dado.seed = hash("%s %d" % [club.get("nombre", club.c1), n])
+	var out := Figura.rostro(dado)
+	out.merge(ropa(club))
+	out.merge({numero = n, simple = not cancha.sombras, bot1 = ["1b1b1f", "f4f4f0", "e8f048", "ff4b3e", "3dc4ff"][dado.randi() % 5], bot2 = ["ffffff", "1b1b1f", "1b1b1f", "ffffff", "ffffff"][dado.randi() % 5]})
+	return out
 
 
 ## Si las dos camisetas se parecen, el rival usa la alternativa.
@@ -195,7 +212,7 @@ func preparar(s: Dictionary) -> void:
 	pases = 0
 	cancha.red_quieta()
 	pelota.position = s.pelota
-	_pelota_antes = s.pelota
+	_pelota_malla.quaternion = Quaternion.from_euler(Vector3(0.4, 0.7, 0.2))
 	var yo := Figura.new(equipo)
 	add_child(yo)
 	gente.append({fig = yo, pos = Vector3.ZERO})
@@ -209,7 +226,9 @@ func preparar(s: Dictionary) -> void:
 		var r: Dictionary = s.rivales[i]
 		r.fig = f
 		rivales.append(r)
-	arquero = Figura.new({c1 = "f2b705" if Color(rival.c1).get_luminance() < 0.55 else "2a9d5c", c2 = "20222a", medias = "20222a", piel = Partida.PIELES[azar.randi() % 5], pelo = Partida.PELOS[azar.randi() % 5], guantes = "f4f4f0", numero = 1})
+	var uno := _otro(rival, 1)
+	uno.merge({c1 = "f2b705" if Color(rival.c1).get_luminance() < 0.55 else "2a9d5c", c2 = "20222a", c3 = "20222a", dibujo = 0, short = "20222a", medias = "20222a", tinta = "20222a", guantes = "f4f4f0"}, true)
+	arquero = Figura.new(uno)
 	add_child(arquero)
 	base_arquero = Arquero.lugar(s.pelota, s.sale)
 	_ubicar_dueno()
@@ -244,7 +263,7 @@ func _atras() -> Vector3:
 func _ubicar_dueno() -> void:
 	var a := _atras()
 	var der := Vector3(a.z, 0, -a.x)
-	gente[dueno].pos = Vector3(pelota.position.x, 0, pelota.position.z) + a * 0.7 + der * 0.42
+	gente[dueno].pos = Vector3(pelota.position.x, 0, pelota.position.z) + a * 1.45 + der * 0.85
 
 
 # --- Cámara ---
@@ -256,12 +275,13 @@ func _vertical() -> bool:
 
 func _camara_juego() -> Transform3D:
 	var a := _atras()
-	var lejos := 6.2 if _vertical() else 8.2
-	var ojo := pelota.position + a * lejos + Vector3(0, 3.7 if _vertical() else 3.0, 0)
+	var abierta: bool = sit.get("tipo", "") == "jugada"
+	var lejos := (6.9 if abierta else 6.2) if _vertical() else 8.2
+	var ojo := pelota.position + a * lejos + Vector3(0, (5.3 if abierta else 3.5) if _vertical() else 3.0, 0)
 	# En vertical el arco va arriba y la pelota abajo: deja lugar para dibujar.
 	var mira := Vector3(pelota.position.x * 0.12, -0.4 if _vertical() else 0.9, 0)
 	var tr := Transform3D(Basis(), ojo).looking_at(mira)
-	return tr.rotated_local(Vector3.RIGHT, -0.085) if _vertical() else tr
+	return tr.rotated_local(Vector3.RIGHT, -0.12 if abierta else -0.085) if _vertical() else tr
 
 
 func _fov() -> float:
@@ -365,18 +385,18 @@ func _previa() -> void:
 	var guia := PackedVector2Array()
 	if que.que == "remate" and Partida.mejora("m_ojo") and trazo.valido:
 		var at := Partida.atributos()
-		var giro := Vector3(0, trazo.curva * lerpf(38.0, 92.0, at.efecto / 99.0), 0)
-		var t: float = pelota.position.distance_to(que.destino) / Jugada.velocidad_tiro(trazo.potencia, at) * 1.08
-		var p := pelota.position
-		var v := Vuelo.apuntar(p, que.destino, giro, t)
-		for i in int(t / Vuelo.PASO):
-			var s := Vuelo.paso(p, v, giro)
-			p = s[0]
-			v = s[1]
+		var b := Jugada.lanzar(pelota.position, que.destino, trazo, at)
+		for i in 300:
+			Vuelo.paso(b)
+			if b.p.z < 0.0:
+				break
 			if i % 6 == 0:
-				guia.append(camara.unproject_position(p))
+				guia.append(camara.unproject_position(b.p))
+	var nombre: String = que.que
+	if nombre == "pase" and Jugada.es_alto(pelota.position.distance_to(que.destino), trazo.potencia):
+		nombre = "pase_alto"
 	if dibujo:
-		dibujo.mostrar(_puntos, que.que, trazo, guia)
+		dibujo.mostrar(_puntos, nombre, trazo, guia)
 
 
 func _soltar() -> void:
@@ -408,7 +428,15 @@ func jugar(que: Dictionary, trazo: Dictionary) -> void:
 	acc.que = que.que
 	acc.desde = pelota.position
 	acc.pateador = gente[dueno].pos
-	acc.arranque = {remate = Jugada.IMPULSO, pase = 0.22, conducir = 0.0}[que.que]
+	acc.arranque = {remate = Jugada.IMPULSO, pase = 0.36, conducir = 0.16}[que.que]
+	acc.fuerza = trazo.potencia if que.que == "remate" else trazo.potencia * 0.35
+	var sale: Vector3 = acc.camino[mini(4, acc.camino.size() - 1)] - acc.camino[0]
+	acc.rumbo = Vector3(sale.x, 0, sale.z).normalized() if Vector2(sale.x, sale.z).length() > 0.001 else -_atras()
+	var der := Vector3(-acc.rumbo.z, 0, acc.rumbo.x)
+	# Dónde pisa para que la zurda llegue cómoda a la pelota.
+	acc.pisa = Vector3(acc.desde.x, 0, acc.desde.z) - acc.rumbo * 0.42 + der * 0.27
+	if acc.que == "remate" and acc.red >= 0.0:
+		acc.golpe_red = acc.camino[mini(int(acc.red / Vuelo.PASO) + 4, acc.camino.size() - 1)]
 	reloj = 0.0
 	estado = ACCION
 	_avisos = _armar_avisos()
@@ -423,7 +451,13 @@ func _atras_de(p: Vector3) -> Vector3:
 func _armar_avisos() -> Array:
 	var i: float = acc.arranque
 	if acc.que != "remate":
-		var out := [] if acc.que == "conducir" else [[i, "pase", 1.0]]
+		var out := [[i, "pase", 1.0]]
+		if acc.que == "conducir":
+			out.clear()
+			for k in acc.toques:
+				var cuando: float = i + acc.t_final * k / acc.toques
+				if acc.corta < 0 or k == 0:
+					out.append([cuando, "toque", 1.0 + 0.1 * (k % 2)])
 		if acc.corta >= 0:
 			out.append([i + acc.t_final, "uh", 1.1])
 		return out
@@ -441,6 +475,10 @@ func _armar_avisos() -> Array:
 		out.append([i + acc.t_final, "uh", 0.95])
 	if acc.red >= 0.0:
 		out.append([i + acc.red, "red", 1.0])
+	for q in acc.piques:
+		if q[0] < acc.t_final + 1.4:
+			out.append([i + q[0], "pique", clampf(1.25 - q[1] * 0.04, 0.8, 1.2)])
+	out.sort_custom(func(a, b): return a[0] < b[0])
 	return out
 
 
@@ -465,6 +503,10 @@ func _process(dt: float) -> void:
 			while _avisos.size() and _avisos[0][0] <= reloj:
 				var a: Array = _avisos.pop_front()
 				Sonido.toca(a[1], a[2])
+				if a[1] in ["patada", "pique"]:
+					_volar_pasto()
+				if a[1] == "patada":
+					_golpe = 0.4 + 0.6 * acc.fuerza
 				if a[1] == "gol":
 					cancha.euforia(1.4)
 					_anunciar()
@@ -487,7 +529,7 @@ func _process(dt: float) -> void:
 			_camara_repeticion()
 			if _avisos.size() and _avisos[0][0] <= reloj:
 				var a: Array = _avisos.pop_front()
-				if a[1] in ["patada", "red", "palo"]:
+				if a[1] in ["patada", "red", "palo", "pique"]:
 					Sonido.toca(a[1], 0.6)
 			if reloj > acc.arranque + acc.t_final + 0.75:
 				_fin()
@@ -581,57 +623,61 @@ func _dibujar_quietos() -> void:
 		g.fig.position = g.pos
 		g.fig.mirar(Vector3(0, 0, -1) if i == dueno else pelota.position.lerp(Vector3.ZERO, 0.5))
 		g.fig.poner(Figura.quieto(_t + i * 1.7))
+		g.fig.ojear(pelota.position if i != dueno else pelota.position.lerp(Vector3(0, 1, 0), 0.5 + 0.5 * sin(_t * 0.9)))
 	for i in rivales.size():
 		var r: Dictionary = rivales[i]
 		r.fig.position = r.pos
 		r.fig.mirar(pelota.position)
-		r.fig.poner(Figura.barrera(_t + i) if r.get("barrera", false) else Figura.mezcla(Figura.quieto(_t + i), Figura.alerta(_t + i), 0.45))
-	arquero.position = base_arquero
+		r.fig.poner(Figura.barrera(_t + i) if r.get("barrera", false) else Figura.mezcla(Figura.quieto(_t + i), Figura.alerta(_t + i), 0.5))
+		r.fig.ojear(pelota.position)
+	arquero.position = base_arquero + Vector3(sin(_t * 1.7) * 0.08, 0, 0)
 	arquero.rotation.y = PI
 	arquero.poner(Figura.alerta(_t))
+	arquero.ojear(pelota.position)
+	arquero.gesto("foco")
 	_pone_pelota(pelota.position)
 
 
+func _volar_pasto() -> void:
+	_polvo.position = Vector3(pelota.position.x, 0.03, pelota.position.z)
+	_polvo.restart()
+
+
 func _pone_pelota(p: Vector3) -> void:
-	var d := p - _pelota_antes
-	if d.length() > 0.0005 and d.length() < 3.0:
-		var eje := Vector3.UP.cross(d)
-		if eje.length() > 0.0001:
-			_rueda = Basis(eje.normalized(), d.length() / Vuelo.RADIO * 0.7) * _rueda
-	_pelota_malla.basis = _rueda.orthonormalized()
-	_pelota_antes = p
 	pelota.position = p
 	_sombra.position = Vector3(p.x, 0.02, p.z)
 	_sombra.scale = Vector3.ONE * (1.0 + p.y * 0.35)
 	_sombra.material_override.set_shader_parameter("a", clampf(0.6 - p.y * 0.14, 0.12, 0.6))
 
 
-func _en_camino(t: float) -> Vector3:
-	var c: PackedVector3Array = acc.camino
+## La pelota se ve con el giro que tuvo en la simulación.
+func _orienta_pelota(t: float) -> void:
+	var g: PackedVector4Array = acc.get("giros", PackedVector4Array())
+	if g.is_empty():
+		return
+	var f := clampf(t / Vuelo.PASO, 0.0, g.size() - 1.0)
+	var i := int(f)
+	var a := g[i]
+	var b := g[mini(i + 1, g.size() - 1)]
+	_pelota_malla.quaternion = Quaternion(a.x, a.y, a.z, a.w).normalized().slerp(Quaternion(b.x, b.y, b.z, b.w).normalized(), f - i)
+
+
+func _en_linea(c: PackedVector3Array, t: float) -> Vector3:
 	var f := clampf(t / Vuelo.PASO, 0.0, c.size() - 1.0)
 	var i := int(f)
 	return c[i].lerp(c[mini(i + 1, c.size() - 1)], f - i)
+
+
+func _en_camino(t: float) -> Vector3:
+	return _en_linea(acc.camino, t)
 
 
 ## Dibuja la acción en el segundo `t`. Sirve igual para el vivo y la repetición.
 func _ver(t: float) -> void:
 	var tb: float = t - acc.arranque
 	var bola := _en_camino(maxf(0.0, tb))
-	var yo: Figura = gente[dueno].fig
-	var a: Vector3 = (Vector3(acc.desde.x, 0, acc.desde.z)).normalized()
-	if acc.que == "conducir":
-		yo.position = Vector3(bola.x, 0, bola.z) + a * 0.55
-		yo.mirar(acc.camino[-1] if tb < acc.t_final - 0.05 else Vector3.ZERO)
-		yo.poner(Figura.correr(t * 13.0))
-	else:
-		var atras: float = 1.5 if acc.que == "remate" else 0.4
-		var u := clampf(t / maxf(0.01, acc.arranque), 0.0, 1.0)
-		yo.position = acc.pateador + a * atras * (1.0 - u) * minf(1.0, t * 12.0)
-		yo.mirar(Vector3(0, 0, 0))
-		var pose := Figura.mezcla(Figura.correr(t * 14.0), Figura.patear(tb), smoothstep(0.35, 0.7, u))
-		if acc.resultado in ["afuera", "atajada", "palo", "bloqueado"] and tb > acc.t_final:
-			pose = Figura.bajon(tb - acc.t_final)
-		yo.poner(pose)
+	_ver_dueno(t, tb, bola)
+	var llega: float = acc.t_final
 	for i in gente.size():
 		if i == dueno:
 			continue
@@ -639,32 +685,53 @@ func _ver(t: float) -> void:
 		g.fig.position = g.pos
 		g.fig.mirar(bola)
 		var pose := Figura.quieto(_t + i)
-		if acc.resultado == "gol" and tb > acc.t_final:
-			pose = Figura.festejo("brazos", tb - acc.t_final)
+		if acc.que == "pase" and acc.a == i and acc.corta < 0:
+			# Sale a buscarla y la para con la zurda.
+			pose = Figura.mezcla(pose, Figura.alerta(_t), 0.35 * smoothstep(llega - 0.6, llega - 0.2, tb))
+		if acc.resultado == "gol" and tb > llega:
+			pose = Figura.festejo("brazos", tb - llega + i * 0.13)
+			g.fig.gesto("grito")
+			g.fig.position += -acc.rumbo * 0.0 + (gente[dueno].fig.position - g.pos).limit_length(minf(6.0, maxf(0.0, tb - llega - 0.3) * 3.2))
+			g.fig.mirar(gente[dueno].fig.position)
 		g.fig.poner(pose)
+		if acc.que == "pase" and acc.a == i and acc.corta < 0 and tb > llega - 0.22:
+			g.fig.alcanzar("tI", acc.camino[-1] + (g.pos - acc.camino[-1]).normalized() * 0.16 + Vector3(0, 0.03, 0), smoothstep(llega - 0.22, llega - 0.03, tb))
+		if acc.resultado != "gol" or tb < llega:
+			g.fig.ojear(bola)
 	for i in rivales.size():
 		var r: Dictionary = rivales[i]
 		var f: Figura = r.fig
 		f.position = r.pos
-		f.mirar(acc.desde)
+		f.mirar(bola if not r.get("barrera", false) else acc.desde)
 		if r.get("barrera", false):
-			var s := clampf((tb - 0.08) / 0.62, 0.0, 1.0)
-			f.position.y = 4.0 * s * (1.0 - s) * 0.42
-			f.poner(Figura.barrera(_t + i))
+			var s := Jugada.salto(tb)
+			f.position.y = s
+			var pose := Figura.barrera(_t + i)
+			f.poner(Figura.mezcla(pose, {tI = Vector3(-0.7, 0, 0), tD = Vector3(-0.7, 0, 0)}, clampf(s * 6.0, 0, 1)) if s > 0.01 else pose)
 		elif acc.get("corta", -1) == i:
-			var u := smoothstep(acc.t_final - 0.35, acc.t_final, tb)
-			f.position = r.pos.lerp(Vector3(bola.x, 0, bola.z) - (bola - r.pos).normalized() * 0.4 * Vector3(1, 0, 1), u)
+			var u := smoothstep(acc.t_final - 0.4, acc.t_final, tb)
+			var hacia: Vector3 = (Vector3(bola.x, 0, bola.z) - r.pos)
+			f.position = r.pos + hacia.normalized() * maxf(0.0, hacia.length() - 0.5) * u
 			f.mirar(bola)
 			f.poner(Figura.estirar_pierna(u))
+			f.alcanzar("tI", bola - hacia.normalized() * 0.14, smoothstep(0.75, 1.0, u))
 		elif acc.get("bloqueo", -1) == i:
 			f.poner(Figura.estirar_pierna(smoothstep(acc.t_bloqueo - 0.22, acc.t_bloqueo, tb) * (1.0 - smoothstep(acc.t_bloqueo + 0.3, acc.t_bloqueo + 0.7, tb))))
 		else:
-			f.poner(Figura.mezcla(Figura.quieto(_t + i), Figura.alerta(_t + i), 0.45))
+			f.poner(Figura.mezcla(Figura.quieto(_t + i), Figura.alerta(_t + i), 0.5))
+		if acc.resultado == "gol" and tb > llega + 0.15:
+			f.poner(Figura.bajon(tb - llega - 0.15 - (i % 3) * 0.12))
+			f.gesto("pena")
+		else:
+			f.ojear(bola)
 	if acc.que == "remate" and acc.t_mano < 50.0:
 		var sale: float = minf(sit.arquero.reaccion, acc.t_mano * 0.5)
 		var u := clampf((tb - sale) / maxf(0.05, acc.t_mano - sale), 0.0, 1.0)
 		var cae := clampf((tb - acc.t_mano) / 0.38, 0.0, 1.0)
 		var manos := arquero.volar(base_arquero, acc.mano, u, cae, _t)
+		arquero.gesto("esfuerzo" if u > 0.2 else "foco")
+		if u < 0.6:
+			arquero.ojear(bola)
 		if acc.agarra and tb >= acc.t_mano:
 			bola = bola.lerp(Vector3(manos.x, maxf(0.14, manos.y), manos.z + 0.08), clampf((tb - acc.t_mano) / 0.1, 0.0, 1.0))
 	else:
@@ -672,9 +739,55 @@ func _ver(t: float) -> void:
 		arquero.rotation.y = PI
 		arquero.poner(Figura.alerta(_t))
 	_pone_pelota(bola)
+	_orienta_pelota(maxf(0.0, tb))
 	_dibujar_estela(tb)
-	if acc.que == "remate":
-		cancha.mover_red(acc.golpe_red, tb - acc.red if acc.red >= 0.0 else -1.0)
+	if acc.que == "remate" and acc.red >= 0.0 and tb >= acc.red:
+		cancha.mover_red(acc.golpe_red if tb < acc.red + 0.25 else acc.golpe_red.lerp(bola, 0.35), _en_linea(acc.malla, tb), tb - acc.red)
+	else:
+		cancha.red_quieta()
+
+
+## Quien tiene la pelota: carrera, pisada, golpe con la zurda e inercia.
+func _ver_dueno(t: float, tb: float, bola: Vector3) -> void:
+	var yo: Figura = gente[dueno].fig
+	var rumbo: Vector3 = acc.rumbo
+	yo.gesto("normal")
+	if acc.que == "conducir":
+		var corredor: Vector3 = _en_linea(acc.corredor, maxf(0.0, tb))
+		var u := clampf(t / acc.arranque, 0.0, 1.0)
+		yo.position = acc.pateador.lerp(corredor, u)
+		yo.rotation.y = lerp_angle(yo.rotation.y, atan2(-rumbo.x, -rumbo.z), 0.35)
+		var paso: float = acc.toques * TAU / acc.t_final
+		var frena := smoothstep(acc.t_final - 0.2, acc.t_final + 0.05, tb)
+		yo.poner(Figura.mezcla(Figura.correr(maxf(0.0, tb) * paso + 1.4 - (1.0 - u) * 2.0), Figura.quieto(_t), frena))
+		if tb < acc.t_final:
+			var cerca := 1.0 - smoothstep(0.02, 0.09, absf(fposmod(tb / acc.t_final * acc.toques + 0.5, 1.0) - 0.5) * acc.t_final / acc.toques)
+			yo.alcanzar("tI", bola - rumbo * 0.17 + Vector3(0, 0.02, 0), cerca)
+		yo.ojear(bola, 0.7)
+		if acc.corta >= 0 and tb > acc.t_final:
+			yo.gesto("bronca")
+		return
+	var u := clampf(t / maxf(0.01, acc.arranque), 0.0, 1.0)
+	var sigue: float = 0.55 * acc.fuerza * smoothstep(0.0, 0.5, tb)
+	yo.position = acc.pateador.lerp(acc.pisa, u * u * (2.0 - u)) + rumbo * sigue
+	var perfil := atan2(-rumbo.x, -rumbo.z)
+	yo.rotation.y = perfil + lerpf(0.55, 0.12, u)
+	var golpe := Figura.patear(tb, acc.fuerza)
+	var carrera := Figura.correr(1.1 + u * (5.6 if acc.que == "remate" else 3.6))
+	var pose := Figura.mezcla(carrera, golpe, smoothstep(0.5, 0.82, u))
+	if t < 0.08:
+		pose = Figura.mezcla(Figura.quieto(_t), pose, t / 0.08)
+	if acc.que == "remate" and acc.resultado != "gol" and tb > acc.t_final + 0.1:
+		pose = Figura.mezcla(pose, Figura.bajon(tb - acc.t_final - 0.1), smoothstep(0.1, 0.4, tb - acc.t_final))
+		yo.gesto("pena" if acc.resultado != "palo" else "bronca")
+	elif tb < 0.15:
+		yo.gesto("foco" if tb < -0.05 else "esfuerzo")
+	yo.poner(pose)
+	# El empeine acompaña a la pelota mientras la toca.
+	var pie: Vector3 = acc.desde - rumbo * 0.17 + rumbo * clampf(tb * 9.0, 0.0, 0.3) + Vector3(0, 0.03 + clampf(tb, 0.0, 0.05) * 2.0, 0)
+	yo.alcanzar("tI", pie, smoothstep(-0.085, -0.01, tb) * (1.0 - smoothstep(0.02, 0.1, tb)))
+	if tb < acc.t_final:
+		yo.ojear(bola, 1.0 if tb < 0.0 else smoothstep(0.1, 0.35, tb))
 
 
 ## La estela son posiciones pasadas del mismo camino: también sale en la repetición.
@@ -685,25 +798,33 @@ func _dibujar_estela(tb: float) -> void:
 	var mm := _estela.multimesh
 	for i in mm.instance_count:
 		var u := 1.0 - float(i) / mm.instance_count
-		var p := _en_camino(clampf(tb - 0.012 * (i + 1), 0.0, acc.t_final))
-		mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * (0.25 + 0.75 * u)), p))
-		mm.set_instance_color(i, Color(1, 1, 1, 0.34 * u))
+		var p := _en_camino(clampf(tb - 0.009 * (i + 1), 0.0, acc.t_final))
+		mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * (0.12 + 0.6 * u)), p))
+		mm.set_instance_color(i, Color(1, 1, 1, 0.2 * u * u))
 
 
 func _camara_accion() -> void:
-	var u := smoothstep(0.0, 1.0, clampf((reloj - acc.arranque) / 1.1, 0.0, 1.0))
+	var tb: float = reloj - acc.arranque
 	if acc.que == "remate":
-		camara.fov = lerpf(_fov_a, _fov_a * 0.8, u)
-		var mira := Vector3(pelota.position.x * 0.35, 1.2, minf(0.0, pelota.position.z))
-		var quiere := _cam_a.looking_at(mira)
-		camara.transform = _cam_a.interpolate_with(quiere, u * 0.7)
+		# Acompaña a la pelota: se adelanta detrás de ella y la mantiene en cuadro.
+		var u := smoothstep(0.0, 1.0, clampf(tb / 1.0, 0.0, 1.0))
+		var va := Vector3(pelota.position.x - acc.desde.x, 0, minf(0.0, maxf(pelota.position.z, 0.0) - acc.desde.z))
+		var ojo := _cam_a.origin + va * 0.34 * u + Vector3(0, -0.9 * u, 0)
+		var mira := Vector3(pelota.position.x * 0.45, lerpf(0.9, 1.2, u), minf(0.0, pelota.position.z))
+		var quiere := Transform3D(Basis(), ojo).looking_at(mira)
+		camara.transform = Transform3D(_cam_a.basis.slerp(quiere.basis, u * 0.85), ojo)
+		camara.fov = lerpf(_fov_a, _fov_a * 0.88, u)
 	else:
+		var u := smoothstep(0.0, 1.0, clampf(tb / 1.1, 0.0, 1.0))
 		var mira := _cam_a.looking_at(Vector3(pelota.position.x * 0.45, 0.9, pelota.position.z * 0.45))
 		camara.transform = _cam_a.interpolate_with(mira, u * 0.6)
+	_golpe = move_toward(_golpe, 0.0, get_process_delta_time() * 4.0)
+	if _golpe > 0.0:
+		camara.transform = camara.transform.translated_local(Vector3(sin(reloj * 91.0), cos(reloj * 77.0), 0) * 0.035 * _golpe)
 
 
 func _camara_repeticion() -> void:
-	var lado := signf(acc.golpe_red.x) if absf(acc.golpe_red.x) > 0.2 else 1.0
+	var lado := signf(acc.cruce.x) if absf(acc.cruce.x) > 0.2 else 1.0
 	var ojo: Vector3
 	var mira := pelota.position
 	match _angulo_rep:
@@ -733,6 +854,7 @@ func _festejar(t: float) -> void:
 	f.position = acc.pateador - a * rec
 	f.rotation.y = atan2(a.x, a.z)
 	f.poner(Figura.festejo(cual, t))
+	f.gesto("grito" if cual != "estatua" else "foco")
 	var ojo := f.position - a * (3.9 - t * 0.25) + lado * 1.1 + Vector3(0, 0.9, 0)
 	camara.transform = Transform3D(Basis(), ojo).looking_at(f.position + Vector3(0, 1.2, 0))
 	camara.fov = 36.0 if _vertical() else 36.0

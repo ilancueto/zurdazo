@@ -7,8 +7,8 @@ static func nivel(d: float) -> Dictionary:
 	return {
 		reaccion = lerpf(0.33, 0.335, d),
 		velocidad = lerpf(4.6, 4.9, d),
-		alcance = lerpf(2.4, 3.2, d),
-		lectura = lerpf(0.55, 0.93, d),
+		alcance = lerpf(2.45, 3.12, d),
+		lectura = lerpf(0.55, 0.9, d),
 		error = lerpf(0.5, 0.36, d),
 	}
 
@@ -27,7 +27,7 @@ static func responder(datos: Dictionary, base: Vector3, real: Vector3, recto: Ve
 	creo.y = clampf(creo.y, 0.12, 2.7)
 	creo.z = base.z
 	var va := creo - hombro
-	var reaccion: float = datos.reaccion - 0.075 * repetidos(datos.get("memoria", []), real)
+	var reaccion: float = datos.reaccion - 0.06 * repetidos(datos.get("memoria", []), real)
 	var puede: float = minf(datos.alcance + (0.25 if reaccion < datos.reaccion else 0.0), 0.35 + datos.velocidad * maxf(0.0, t - reaccion))
 	var mano := hombro + va.limit_length(puede)
 	var cerca := Geometry3D.get_closest_point_to_segment(real, hombro, mano)

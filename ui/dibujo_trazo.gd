@@ -2,7 +2,7 @@ class_name DibujoTrazo
 extends Control
 ## Dibuja el trazo del dedo, qué acción va a salir y la potencia.
 
-const NOMBRES := {remate = "REMATE", pase = "PASE", conducir = "CONDUCIR", nada = ""}
+const NOMBRES := {remate = "REMATE", pase = "PASE", pase_alto = "PASE POR ARRIBA", conducir = "CONDUCIR", nada = ""}
 var puntos := PackedVector2Array()
 var guia := PackedVector2Array()
 var que := ""
@@ -22,7 +22,7 @@ func mostrar(p: PackedVector2Array, q: String, trazo: Dictionary, g: PackedVecto
 	guia = g
 	potencia = trazo.potencia
 	apaga = 1.0
-	tono = {remate = Color("ff4b3e"), pase = Color("3d7bff"), conducir = Color("d8f34e")}.get(q, Color.WHITE)
+	tono = {remate = Color("ff4b3e"), pase = Color("3d7bff"), pase_alto = Color("8a5cff"), conducir = Color("d8f34e")}.get(q, Color.WHITE)
 	queue_redraw()
 
 
@@ -61,7 +61,7 @@ func _draw() -> void:
 	var y := maxf(150.0, fin.y - 52)
 	draw_string_outline(fuente, Vector2(x, y), texto, HORIZONTAL_ALIGNMENT_LEFT, -1, 34, 12, Color("101a3c"))
 	draw_string(fuente, Vector2(x, y), texto, HORIZONTAL_ALIGNMENT_LEFT, -1, 34, Color.WHITE)
-	if que == "remate" or que == "pase":
+	if que != "conducir":
 		var r := Rect2(x, y + 10, ancho, 8)
 		draw_rect(r.grow(3), Color("101a3c"))
 		draw_rect(Rect2(r.position, Vector2(ancho * potencia, 8)), tono)
